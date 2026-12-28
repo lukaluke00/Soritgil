@@ -1,0 +1,11 @@
+소릿길 경량판 / Soritgil Lite
+
+경량판의 실행 호스트에는 .NET 구성 요소가 포함됩니다. 해당 MIT 라이선스와
+제3자 고지는 dotnet-MIT.txt와 runtime-notices.txt에 있습니다. PC에 별도로
+설치한 .NET Desktop Runtime에는 설치 시 제공된 조건이 적용됩니다.
+
+The executable contains the .NET app host. See dotnet-MIT.txt and
+runtime-notices.txt for its license and third-party notices. The separately
+installed .NET Desktop Runtime is covered by the terms supplied with it.
+
+https://github.com/dotnet/core/blob/main/license-information-windows.md

@@ -1,0 +1,215 @@
+﻿using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Media;
+using System.Windows.Threading;
+using static Soritgil.Theme;
+
+namespace Soritgil;
+
+internal partial class MainWindow : Window
+{
+    private readonly IAudio audio;
+    private Snapshot state = Snapshot.Empty;
+    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(2) };
+    internal Preferences Draft { get; private set; }
+    internal Action<Preferences>? OnSave;
+    internal Action<Preferences, Snapshot>? OnPreview;
+    internal Action<Preferences, Snapshot>? OnTray;
+    internal Action<string?, Preferences>? OnSwitch;
+    internal Action<AudioProfile, Preferences>? OnProfile;
+    internal ShortcutDialog? Editing;
+    private bool translating;
+    private readonly bool firstRun;
+    private readonly LoginState loginState;
+    internal bool InDialog => OwnedWindows.Count > 0;
+
+    internal MainWindow(IAudio audio, Preferences initial, Snapshot initialState, bool first = false, LoginState loginState = default)
+    {
+        this.audio = audio; state = initialState; Draft = initial;
+        this.loginState = loginState;
+        firstRun = first;
+        Translate(initial.Language);
+        InitializeComponent(); Setup(this);
+        MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 16);
+        if (initial.Profiles.Count == 0) Height -= 76;
+        if (initial.Compact) Height -= 104;
+        Login.IsEnabled = loginState.Editable;
+        Login.IsChecked = loginState.Enabled;
+        Link.IsChecked = initial.LinkCalls;
+        SetLabels();
+        LanguageChoice.SelectionChanged += (_, _) =>
+        {
+            if (translating || LanguageChoice.SelectedIndex < 0) return;
+            Draft = Draft with { Language = (UiLanguage)LanguageChoice.SelectedIndex };
+            Translate(Draft.Language);
+            SetLabels();
+            UpdateStyle();
+        };
+        foreach (var combo in new[] { ModeChoice, LayoutChoice, ColorChoice, Alerts })
+            combo.SelectionChanged += (_, _) => UpdateStyle();
+        Link.Click += (_, _) => UpdateStyle();
+        Save.Click += (_, _) =>
+        {
+            try { Draft.Bindings(); OnSave?.Invoke(Draft); }
+            catch (Exception ex) { Inform(ex.Message, true); }
+        };
+        Cancel.Click += (_, _) => Close();
+        Preview.Click += (_, _) => OnPreview?.Invoke(Draft, state);
+        Tray.Click += (_, _) => OnTray?.Invoke(Draft, state);
+        Pick.Click += (_, _) => PickDevices();
+        AddProfile.Click += (_, _) => EditProfile(-1);
+        Common.Click += (_, _) => Edit(-2);
+        refresh.Tick += (_, _) =>
+        {
+            if (!IsVisible || InDialog || WindowState == WindowState.Minimized) return;
+            try { UpdateState(audio.Read()); } catch { Inform(T("RefreshError"), true); }
+        };
+        Loaded += (_, _) => refresh.Start();
+        Closed += (_, _) => refresh.Stop();
+        UpdateStyle();
+    }
+    private void SetLabels()
+    {
+        translating = true;
+        try
+        {
+            LanguageChoice.ItemsSource = new[] { T("System"), "한국어", "English" };
+            LanguageChoice.SelectedIndex = (int)Draft.Language;
+            LayoutChoice.ItemsSource = new[] { "Windows 11", T("Compact") };
+            LayoutChoice.SelectedIndex = Draft.Compact ? 1 : 0;
+            ModeChoice.ItemsSource = new[] { T("System"), T("Light"), T("Dark") };
+            ModeChoice.SelectedIndex = (int)Draft.Mode;
+            ColorChoice.ItemsSource = new[] { T("System"), T("Blue"), T("Mint"), T("Violet") };
+            ColorChoice.SelectedIndex = (int)Draft.Accent;
+            Alerts.ItemsSource = new[] { T("Center"), T("Right"), T("Silent") };
+            Alerts.SelectedIndex = (int)Draft.Notification;
+            LoginHint.Text = T(loginState.HintKey);
+            Inform(T(firstRun ? "First" : "Ready"));
+        }
+        finally { translating = false; }
+    }
+    internal void Inform(string message, bool error = false)
+    {
+        Message.Text = message; Message.SetResourceReference(TextBlock.ForegroundProperty, error ? "Danger" : "Sub");
+    }
+    internal void UpdateState(Snapshot next)
+    {
+        if (state.Same(next)) return;
+        state = next; RenderRows();
+    }
+    private void UpdateStyle()
+    {
+        if (translating) return;
+        Draft = Draft with
+        {
+            Mode = (UiMode)ModeChoice.SelectedIndex,
+            Accent = (Tint)ColorChoice.SelectedIndex,
+            Compact = LayoutChoice.SelectedIndex == 1,
+            LinkCalls = Link.IsChecked == true,
+            Notification = (Notice)Alerts.SelectedIndex
+        };
+        Preview.IsEnabled = Draft.Notification != Notice.Off;
+        Hint.Text = Draft.LinkCalls ? T("LinkedHint") : T("UnlinkedHint");
+        Theme.Apply(Draft);
+        RenderRows();
+    }
+    private void PickDevices()
+    {
+        try
+        {
+            UpdateState(audio.Read());
+            var dlg = new DeviceDialog(Draft, state) { Owner = this };
+            if (dlg.ShowDialog() == true) { Draft = dlg.Result; RenderRows(); Inform(T("ListSaved")); }
+        }
+        catch (Exception ex) { Inform(ex.Message, true); }
+    }
+    private void EditAlias(Output device)
+    {
+        var dialog = new AliasDialog(Draft, device) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        Draft = dialog.Result;
+        RenderRows();
+        Inform(T("AliasSaved"));
+    }
+    private void Edit(int index)
+    {
+        try
+        {
+            Editing = new ShortcutDialog(Draft, index) { Owner = this };
+            if (Editing.ShowDialog() == true) { Draft = Editing.Result; RenderRows(); Inform(T("KeySaved")); }
+        }
+        finally { Editing = null; }
+    }
+    private void RenderRows()
+    {
+        bool compact = Draft.Compact;
+        var display = compact ? Visibility.Collapsed : Visibility.Visible;
+        Wave.Visibility = Phone.Visibility = Bell.Visibility = Power.Visibility = Hint.Visibility = display;
+        LoginHint.Visibility = loginState.Status is LoginStatus.Off or LoginStatus.On ? display : Visibility.Visible;
+        CallsRow.Margin = AlertsRow.Margin = LoginRow.Margin = new Thickness(15, compact ? 6 : 10, 15, compact ? 6 : 10);
+        List.Children.Clear();
+        int i = 0;
+        foreach (var slot in Draft.Slots)
+        {
+            var d = state.Find(slot.Device.Id) ?? slot.Device;
+            bool offline = state.Find(d.Id) == null;
+            string sub = offline ? T("Offline") : d.IsHeadset ? T("Headset") : d.Name.Contains("Voicemeeter") ? T("Virtual") :
+                d.Name.Contains("스피커") || d.Name.Contains("Speaker", StringComparison.OrdinalIgnoreCase) ? T("Speakers") : d.Name.Contains("NVIDIA") ? T("Monitor") : T("Playback");
+            if (d.Id == state.Console) sub += " · " + T("InUse");
+            AddRow(i++, d, sub, slot.Hotkey, offline);
+        }
+        if (i == 0) List.Children.Add(new TextBlock { Text = T("Empty"), Margin = new(15) });
+        AddRow(-1, null, T("Order"), Draft.Cycle, false);
+        RenderProfiles();
+        string NameFor(string? id) => state.Find(id) is { } item ? Draft.Display(item) : T("None");
+        Current.Text = NameFor(state.Console) + "      ·      " + T("Calls") + "   " + NameFor(state.Calls);
+        Current.ToolTip = Current.Text;
+        Save.IsEnabled = Common.IsEnabled = Draft.Slots.Count != 0;
+        AddProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
+    }
+    private void AddRow(int index, Output? d, string detail, Shortcut key, bool offline)
+    {
+        if (List.Children.Count > 0) { var line = new Border { Height = 1 }; line.SetResourceReference(Border.BackgroundProperty, "Line"); List.Children.Add(line); }
+        bool compact = Draft.Compact, current = d != null && d.Id == state.Console;
+        var row = new DockPanel { Margin = new Thickness(0, compact ? 5 : 8, 12, compact ? 5 : 8) };
+        var bar = new Border { Width = 3, Margin = new(0, 6, 2, 6), CornerRadius = new(2) };
+        if (current) bar.SetResourceReference(Border.BackgroundProperty, "Tone");
+        row.Children.Add(bar);
+        var change = Button(key.ToString(), () => Edit(index));
+        change.VerticalAlignment = VerticalAlignment.Center;
+        change.ToolTip = T("EditKey");
+        var label = d == null ? T("NextAction") : Draft.Display(d);
+        AutomationProperties.SetName(change, T("KeyFor", label, key));
+        var keyRow = new StackPanel { Orientation = Orientation.Horizontal };
+        keyRow.Children.Add(Text(key.ToString(), "Ink", compact ? 12 : 13));
+        if (!compact) { var edit = Theme.Icon("\uE70F", "Sub", 12); edit.Margin = new(10, 0, 0, 0); keyRow.Children.Add(edit); }
+        change.Content = keyRow; change.Padding = new Thickness(11, 4, 11, 4);
+        change.MinHeight = compact ? 28 : 32; Right(row, change);
+        if (d != null)
+        {
+            var alias = Button(T("Alias"), () => EditAlias(d), "Link");
+            alias.Margin = new Thickness(0, 0, 6, 0);
+            alias.VerticalAlignment = VerticalAlignment.Center;
+            alias.ToolTip = T("AliasFor", d.Name);
+            AutomationProperties.SetName(alias, T("AliasFor", label));
+            Right(row, alias);
+        }
+        var action = Button("", () => OnSwitch?.Invoke(d?.Id, Draft), "Flat");
+        action.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        action.IsEnabled = !offline;
+        action.ToolTip = (d?.Name ?? T("ConnectedNext")) + " · " + T(offline ? "Offline" : "SwitchNow");
+        action.Padding = new(10, 2, 8, 2);
+        AutomationProperties.SetName(action, d == null ? label : T("SwitchTo", label));
+        var left = new DockPanel();
+        if (!compact)
+        {
+            var icon = Theme.Icon(d == null ? "\uE8EE" : Glyph(d), current ? "Tone" : "Ink");
+            icon.Margin = new(0, 0, 13, 0); left.Children.Add(icon);
+        }
+        var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        names.Children.Add(Text((compact && current ? "✓  " : "") + label + (compact && offline ? $" ({T("Offline")})" : ""), current && compact ? "Tone" : "Ink", compact ? 13 : 14, current));
+        if (!compact) names.Children.Add(Text(detail, current ? "Tone" : "Sub", 12));
+        left.Children.Add(names); action.Content = left;
+        row.Children.Add(action); List.Children.Add(row);
+    }
+}

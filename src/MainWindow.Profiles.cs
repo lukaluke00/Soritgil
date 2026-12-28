@@ -1,0 +1,86 @@
+using System.Windows.Automation;
+using System.Windows.Controls;
+using static Soritgil.Theme;
+
+namespace Soritgil;
+
+internal partial class MainWindow
+{
+    private void EditProfile(int index)
+    {
+        try
+        {
+            UpdateState(audio.Read());
+            var editor = new ProfileDialog(Draft, state, index) { Owner = this };
+            if (editor.ShowDialog() != true) return;
+            Draft = editor.Result;
+            RenderProfiles();
+            Inform(T("ProfileChanged"));
+        }
+        catch (Exception ex) { Inform(ex.Message, true); }
+    }
+
+    private void RemoveProfile(int index)
+    {
+        var dialog = new RemoveProfileDialog(Draft, index) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        Draft = dialog.Result;
+        RenderProfiles();
+        Inform(T("ProfileChanged"));
+    }
+
+    private void RenderProfiles()
+    {
+        ProfileList.Children.Clear();
+        if (Draft.Profiles.Count == 0)
+        {
+            var hint = Text(T("ProfileEmpty"), "Sub");
+            hint.Margin = new Thickness(15, 12, 15, 12);
+            ProfileList.Children.Add(hint);
+        }
+        for (int i = 0; i < Draft.Profiles.Count; i++)
+        {
+            int index = i;
+            var profile = Draft.Profiles[i];
+            if (i > 0)
+            {
+                var line = new Border { Height = 1 };
+                line.SetResourceReference(Border.BackgroundProperty, "Line");
+                ProfileList.Children.Add(line);
+            }
+            int gap = Draft.Compact ? 5 : 8;
+            var row = new DockPanel { Margin = new Thickness(5, gap, 12, gap) };
+            var delete = Button("", () => RemoveProfile(index), "Flat");
+            delete.Content = Theme.Icon("\uE74D", "Sub", 14);
+            delete.ToolTip = T("Delete");
+            AutomationProperties.SetName(delete, $"{T("Delete")} · {profile.Name}");
+            Right(row, delete);
+            var edit = Button(T("Edit"), () => EditProfile(index), "Link");
+            AutomationProperties.SetName(edit, $"{T("EditProfile")} · {profile.Name}");
+            Right(row, edit);
+            if (profile.Hotkey is { } hotkey)
+                Right(row, Text(hotkey.ToString(), "Sub", 12));
+
+            bool available = profile.Available(state);
+            bool active = available && profile.Matches(state);
+            string summary = Draft.Summary(profile, state);
+            var apply = Button("", () => OnProfile?.Invoke(profile, Draft), "Flat");
+            apply.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            apply.IsEnabled = available;
+            apply.ToolTip = summary;
+            AutomationProperties.SetName(apply, T("RunProfile", profile.Name) + " · " + summary);
+            var content = new DockPanel();
+            var icon = Theme.Icon(active ? "\uE73E" : "\uE9D2", active ? "Tone" : "Ink", 17);
+            icon.Margin = new Thickness(0, 0, 13, 0);
+            content.Children.Add(icon);
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            labels.Children.Add(Text(profile.Name, active ? "Tone" : "Ink", Draft.Compact ? 13 : 14, active));
+            if (!Draft.Compact || !available)
+                labels.Children.Add(Text(available ? summary : T("Offline"), "Sub", 12));
+            content.Children.Add(labels);
+            apply.Content = content;
+            row.Children.Add(apply);
+            ProfileList.Children.Add(row);
+        }
+    }
+}

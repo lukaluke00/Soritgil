@@ -1,0 +1,51 @@
+﻿# Build, test and release output
+bin/
+obj/
+test-output/
+dist/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.binlog
+*.log
+*.dmp
+*.dump
+*.reg
+
+# Local IDE and workstation files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+Thumbs.db
+.DS_Store
+private/
+.local/
+screenshots/
+
+# Soritgil settings, backups and temporary copies
+settings.json
+settings.json.*
+*.bak
+*.tmp
+
+# Local secrets, signing keys and publish profiles
+.env
+.env.*
+!.env.example
+.ssh/
+id_rsa
+id_ed25519
+*.ppk
+*.local.json
+secrets.json
+credentials.json
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+*.pubxml

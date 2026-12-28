@@ -1,0 +1,94 @@
+﻿using Soritgil;
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Windows.Controls;
+
+internal static class Visual
+{
+    public static void Pump(int ms = 60)
+    {
+        var frame = new DispatcherFrame();
+        var t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (_, _) => { t.Stop(); frame.Continue = false; };
+        t.Start(); Dispatcher.PushFrame(frame);
+    }
+    public static void Snapshot(Window w, string name)
+    {
+        if (!w.IsVisible) { w.WindowStartupLocation = WindowStartupLocation.Manual; w.ShowActivated = false; w.ShowInTaskbar = false; w.Left = -9000; w.Top = -9000; w.Show(); }
+        Pump(110); w.UpdateLayout();
+        var content = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
+        var root = new DrawingVisual();
+        int width = (int)Math.Ceiling(content.ActualWidth), height = (int)Math.Ceiling(content.ActualHeight);
+        using (var dc = root.RenderOpen())
+        {
+            dc.DrawRectangle(w.Background, null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new VisualBrush(content) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, width, height) }, null, new Rect(0, 0, width, height));
+        }
+        Save(root, width, height, name);
+    }
+    internal static void Save(DrawingVisual root, int width, int height, string name, int scale = 1)
+    {
+        var image = new RenderTargetBitmap(width * scale, height * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        image.Render(root);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+        Directory.CreateDirectory("test-output");
+        using var f = File.Create("test-output/" + name + ".png");
+        encoder.Save(f);
+    }
+    // Use the same fictional devices on every machine, including ones without a connected endpoint.
+    public static void Run()
+    {
+        foreach (var language in new[] { UiLanguage.Korean, UiLanguage.English })
+        {
+            bool ko = language == UiLanguage.Korean;
+            string suffix = ko ? "" : "-en";
+            var state = new Snapshot([
+                new Output("speaker", ko ? "스피커(USB Audio)" : "Speakers (USB Audio)"),
+                new Output("game", ko ? "헤드폰(무선 헤드셋 - Game)" : "Headphones (Wireless Headset - Game)"),
+                new Output("chat", ko ? "헤드셋 이어폰(무선 헤드셋 - Chat)" : "Headset Earphone (Wireless Headset - Chat)")
+            ], "speaker", "speaker", "chat");
+            var p = Preferences.Suggest(state)
+                .WithAlias("speaker", ko ? "데스크 스피커" : "Desk speakers")
+                .WithAlias("game", ko ? "게이밍 헤드셋" : "Gaming headset")
+                .WithAlias("chat", ko ? "음성 채팅" : "Voice chat")
+                with
+            { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue };
+            p = p.WithProfile(-1, new(ko ? "게임" : "Gaming", state.Devices[1], state.Devices[2],
+                    new(p.Common, System.Windows.Input.Key.F1)))
+                .WithProfile(-1, new(ko ? "업무" : "Work", state.Devices[0], state.Devices[2],
+                    new(p.Common, System.Windows.Input.Key.F2)));
+            Theme.Apply(p);
+            var main = new MainWindow(new Simulated(state), p, state);
+            Snapshot(main, "main" + suffix);
+            if (main.Title != (ko ? "소릿길" : "Soritgil") || main.Wave.Source != Theme.Mark || main.Icon == null)
+                throw new InvalidOperationException("Soritgil window branding is incomplete.");
+            var dlg = new DeviceDialog(p, state);
+            Snapshot(dlg, "devices" + suffix); dlg.Close();
+            var key = new ShortcutDialog(p, 0);
+            Snapshot(key, "keys" + suffix); key.Close();
+            var alias = new AliasDialog(p, state.Devices[0]);
+            Snapshot(alias, "alias" + suffix); alias.Close();
+            var profile = new ProfileDialog(p, state, 0);
+            Snapshot(profile, "profile" + suffix); profile.Close();
+            var hover = Flyout.Hover(p, state);
+            Snapshot(hover, "hover" + suffix);
+            Showcase.Draw(hover, ko, "showcase" + suffix);
+            hover.Close();
+            var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { });
+            Snapshot(menu, "menu" + suffix); menu.Close();
+            var osd = Flyout.Alert(p.Display(state.Devices[1]), Theme.Glyph(state.Devices[1]));
+            Snapshot(osd, "alert" + suffix); osd.Close();
+            main.ModeChoice.SelectedIndex = 1;
+            main.LayoutChoice.SelectedIndex = 1;
+            main.ColorChoice.SelectedIndex = 2;
+            main.Width = 580;
+            main.Height = 800;
+            Snapshot(main, "compact" + suffix);
+            main.Close();
+        }
+    }
+}

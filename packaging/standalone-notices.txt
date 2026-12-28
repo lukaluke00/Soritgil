@@ -1,0 +1,27 @@
+소릿길 런타임 포함판 / Soritgil Standalone
+
+이 판은 .NET 런타임과 Windows 데스크톱 구성 요소를 포함합니다.
+각 구성 요소의 약관과 고지는 아래 파일에서 확인할 수 있습니다.
+일부 고지는 원본 패키지 전체를 다루므로 이 앱에서 사용하지 않는 항목도
+포함할 수 있습니다.
+
+This edition includes the .NET runtime and Windows desktop components.
+The files below contain the applicable terms and notices. Some notices
+cover an entire upstream package and may list components unused by this app.
+
+Microsoft .NET Library
+  dotnet-library.txt
+  .NET runtime, PresentationNative_cor3.dll, vcruntime140_cor3.dll,
+  wpfgfx_cor3.dll
+
+Windows SDK
+  windows-sdk.rtf, windows-sdk-notices.rtf
+  D3DCompiler_47_cor3.dll
+
+.NET 및 Windows Desktop MIT 라이선스 / MIT licenses
+  dotnet-MIT.txt, windowsdesktop-MIT.txt
+
+.NET, Windows Forms, WPF 제3자 고지 / Third-party notices
+  runtime-notices.txt, dotnet-notices.txt, wpf-notices.txt
+
+https://github.com/dotnet/core/blob/main/license-information-windows.md

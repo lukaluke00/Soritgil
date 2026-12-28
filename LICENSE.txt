@@ -1,0 +1,124 @@
+Copyright © 2026 H.K. KIM
+
+소릿길 개인 사용 허가 계약 1.0
+2026년 12월 28일
+
+이 계약은 이 문서가 동봉된 소릿길 배포본에 적용됩니다. 설치하거나 사용하기
+전에 이 계약과 licenses 폴더의 관련 약관을 읽고, 동의하는 경우에만
+설치하거나 사용하세요.
+
+[중요] 개인의 비상업적 사용만 무료입니다. 업무용·조직용 사용과 재배포에는
+사전 서면 허가가 필요합니다. 제5조부터 제7조까지는 보증, 손해배상 및 사용권
+종료에 관한 내용입니다.
+
+1. 허용되는 사용
+   저작권자 H.K. KIM은 개인이 본인의 비상업적 목적으로 소릿길 실행 파일을
+   무료로 설치하고 사용할 수 있는 비독점적 권리를 부여합니다. 본인이
+   다시 설치하기 위해 백업 사본을 보관할 수 있습니다.
+
+2. 별도 허가가 필요한 경우
+   다음 용도에는 저작권자의 사전 서면 허가가 필요합니다.
+   • 상업적 목적이나 업무를 위한 사용, 기업·학교·비영리단체 등 조직의 사용
+   • 대가를 받는지와 관계없이 소릿길을 재배포하거나 판매하는 행위
+   • 소릿길 소스 코드의 사용, 프로그램의 수정 또는 수정본의 배포
+
+   소릿길을 받은 배포처를 통해 저작권자에게 사용 주체, 목적과 범위를
+   알려 주세요. 서면 허가를 받은 경우 그 허가의 범위에서 사용할 수 있습니다.
+
+3. 소유권과 지식재산권
+   소릿길의 저작권과 그 밖의 지식재산권은 각 권리자에게 있습니다.
+   이 계약은 명시한 사용권만 부여하며 소유권이나 지식재산권을 이전하지
+   않습니다. 관련 법률이 보장하는 권리는 이 계약으로 제한되지 않습니다.
+
+4. 제3자 구성 요소
+   동봉한 제3자 소프트웨어에는 licenses 폴더의 해당 약관이 적용됩니다.
+   이 계약은 해당 약관이 부여하는 권리를 제한하지 않습니다. Microsoft의
+   재배포 구성 요소는 동봉된 해당 약관의 보호 조건을 준수하여 소릿길의
+   일부로만 사용하고, 저작권 및 기타 고지를 유지하세요.
+
+5. 보증의 범위
+   소릿길은 현재 상태로 제공됩니다. 법률상 보장되거나 별도로 약속한 사항을
+   제외하고, 저작권자는 오류 없는 작동, 모든 장치와의 호환성 또는 특정
+   목적에 대한 적합성을 보증하지 않습니다.
+
+6. 손해배상 책임의 범위
+   저작권자가 계약 위반으로 손해배상 책임을 지는 경우, 법률이 허용하는
+   범위에서 배상액은 통상적인 손해로 한정됩니다. 다만 저작권자가 특별한
+   사정을 알았거나 알 수 있었다면 그 사정으로 생긴 손해도 배상 범위에
+   포함됩니다. 저작권자나 그 이행보조자의 고의 또는 중대한 과실에 따른
+   책임과 법률상 제한할 수 없는 책임에는 이 조의 제한이 적용되지 않습니다.
+
+7. 사용권 종료
+   사용자가 이 계약을 중대하게 위반하면 저작권자는 위반 내용을 알리고
+   시정을 위한 합리적인 기간을 제공합니다. 그 기간 안에 위반을 시정하지
+   않으면 저작권자는 관련 법률에 따라 사용자에게 통지하여 이 계약에 따른
+   사용권을 종료할 수 있습니다. 사용권이 종료되면 이 계약으로 허가받은
+   사용을 중단하고 해당 실행 파일과 백업 사본을 삭제하세요.
+
+
+Soritgil Personal Use License 1.0
+December 28, 2026
+
+This agreement applies to the copy of Soritgil that includes this
+document. Before installing or using Soritgil, read this agreement and the
+applicable terms in the licenses folder. Install or use Soritgil only if
+you agree to those terms.
+
+[Important] Only personal, non-commercial use is free. Business use,
+organizational use and redistribution require prior written permission.
+Sections 5 through 7 cover warranties, liability and termination.
+
+1. Permitted use
+   The copyright holder, H.K. KIM, grants you, as an individual, a
+   nonexclusive right to install and use the Soritgil executable free of
+   charge for your own personal, non-commercial purposes. You may keep
+   backup copies for your own reinstallation.
+
+2. Uses requiring separate permission
+   You need the copyright holder's prior written permission for any of
+   the following activities.
+   • Commercial or work-related use, or use by an organization such as
+     a company, school or nonprofit
+   • Redistributing Soritgil, whether free of charge or for a fee, or selling it
+   • Using the Soritgil source code, modifying the program or
+     distributing modified versions
+
+   Contact the copyright holder through the channel where you obtained
+   Soritgil. Describe who will use it, for what purpose and to what extent.
+   If you receive written permission, you may act within its scope.
+
+3. Ownership and intellectual property
+   Copyright and other intellectual property rights in Soritgil remain
+   with their respective owners. This agreement grants only the rights
+   stated here and transfers no ownership or intellectual property rights.
+   It does not limit rights granted by applicable law.
+
+4. Third-party components
+   The applicable terms in the licenses folder govern the bundled
+   third-party software. This agreement does not limit rights granted by
+   those terms. Use Microsoft redistributable components only as part of
+   Soritgil, subject to the protections in the applicable enclosed terms.
+   Retain all copyright and other notices.
+
+5. Warranties
+   Soritgil is provided as is. Except as required by law or separately
+   promised, the copyright holder does not warrant error-free operation,
+   compatibility with every device or fitness for a particular purpose.
+
+6. Limitation of liability
+   If the copyright holder is liable for a breach of this agreement,
+   damages are limited to ordinary losses to the extent permitted by law.
+   Damages also cover losses arising from special circumstances if the
+   copyright holder knew or could have known of those circumstances.
+   These limits do not apply to intentional misconduct or gross negligence
+   by the copyright holder or anyone assisting in the performance of this
+   agreement, or to any liability that cannot be limited by law.
+
+7. Termination
+   If you materially breach this agreement, the copyright holder will
+   notify you of the breach and give you a reasonable time to correct it.
+   If you do not correct it within that time, the copyright holder may
+   terminate your rights under this agreement by notifying you in
+   accordance with applicable law. Upon termination, stop using Soritgil
+   under this agreement and delete the applicable executable and backup
+   copies.
