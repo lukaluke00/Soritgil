@@ -17,7 +17,8 @@ internal static class Program
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Theme.Init();
-            using var controller = new Controller(new WindowsAudio(), new SettingsStore(SettingsStore.DefaultFile), LoginStart.ForCurrentUser());
+            using var controller = new Controller(new WindowsAudio(), new SettingsStore(SettingsStore.DefaultFile),
+                LoginStart.ForCurrentUser(), new WindowsEndpointVolume());
             var handle = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.InvokeAsync(controller.Settings), null, -1, false);
             try
             {
@@ -37,7 +38,7 @@ internal sealed class Controller : IDisposable
     private readonly LoginStart login;
     private readonly Hotkeys keys = new();
     private readonly TrayIcon tray = new();
-    private readonly RouteHistory history = new();
+    private readonly RouteHistory history;
     private Preferences? saved;
     private string? lastRouteError;
     internal MainWindow? Main { get; private set; }
@@ -46,8 +47,9 @@ internal sealed class Controller : IDisposable
     internal IntPtr HotkeyWindow => keys.Handle;
     private bool closing;
     private Preferences Active => saved ?? Main?.Draft ?? new Preferences();
-    internal Controller(IAudio audio, SettingsStore store, LoginStart login)
+    internal Controller(IAudio audio, SettingsStore store, LoginStart login, IEndpointVolume? volume = null)
     {
+        history = new RouteHistory(volume);
         this.audio = audio; this.store = store; this.login = login;
         keys.Intercept = key =>
         {
@@ -157,11 +159,13 @@ internal sealed class Controller : IDisposable
     internal void Switch(string? id, Preferences p) => Route(p, null, before =>
     {
         string target = id ?? p.Next(before) ?? throw new InvalidOperationException(T("NoOther"));
-        return Switcher.Change(audio, before, target, p.LinkCalls);
+        var after = Switcher.Change(audio, before, target, p.LinkCalls);
+        history.Record(before, after);
+        return after;
     });
     internal void ApplyProfile(AudioProfile profile, Preferences p) =>
-        Route(p, profile.Name, before => Switcher.ApplyProfile(audio, before, profile));
-    internal void Undo(Preferences p) => Route(p, T("Restored"), null);
+        Route(p, profile.Name, before => history.ApplyProfile(audio, before, profile));
+    internal void Undo(Preferences p) => Route(p, T(history.VolumeOnly ? "VolumeRestored" : "Restored"), null);
 
     private void Route(Preferences p, string? title, Func<Snapshot, Snapshot>? change)
     {
@@ -176,7 +180,6 @@ internal sealed class Controller : IDisposable
                 catch (Exception ex) { throw new InvalidOperationException(T("RefreshError"), ex); }
                 history.Observe(before);
                 after = change(before);
-                history.Record(before, after);
             }
         }
         catch (Exception ex)
@@ -194,6 +197,9 @@ internal sealed class Controller : IDisposable
             return;
         }
         lastRouteError = null;
+        if (change == null && history.KeptManualLevel) title += " · " + T("VolumeRetained");
+        if (title != null && history.AppliedLevel is { } level)
+            title += " · " + T(level.Muted ? "MutedPercent" : "SetPercent", VolumeChange.Percent(level.Scalar));
         Main?.UpdateState(after);
         var name = after.Find(after.Console) is { } current ? p.Display(current) : T("None");
         Main?.Inform((title ?? T("Current")) + " · " + name);
@@ -211,7 +217,8 @@ internal sealed class Controller : IDisposable
         HideHover();
         if (Menu != null) { Menu.Close(); return; }
         var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
-            () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state));
+            () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state),
+            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state));
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }
     private void Exit()

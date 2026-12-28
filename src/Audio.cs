@@ -33,7 +33,7 @@ internal static class Switcher
         Route(audio, before, new(id, id, linkCalls ? id : before.Calls));
 
     public static Snapshot ApplyProfile(IAudio audio, Snapshot before, AudioProfile profile) =>
-        Route(audio, before, new(profile.Playback.Id, profile.Playback.Id, profile.Calls?.Id ?? before.Calls));
+        new RouteHistory().ApplyProfile(audio, before, profile);
 
     // Undo can restore separate console and multimedia defaults. Normal switches use one output for both.
     internal static Snapshot Route(IAudio audio, Snapshot before, OutputRoute target)
@@ -43,6 +43,11 @@ internal static class Switcher
         bool Correct(Snapshot state) => roles.All(r => target[r] == null || state[r] == target[r]);
         if (Correct(before)) return before;
         var state = before;
+        var writes = new Dictionary<Role, string>();
+        // A console write can also move the other defaults to that same device.
+        bool External(Role role, string id) => id != before[role] &&
+            id != writes.GetValueOrDefault(role) && id != writes.GetValueOrDefault(Role.Console);
+        bool Conflict(Snapshot current) => roles.Any(r => current[r] is { } id && External(r, id));
         Exception? error = null;
         try
         {
@@ -50,11 +55,12 @@ internal static class Switcher
             foreach (var role in roles)
             {
                 if (target[role] is not { } desired || state[role] == desired) continue;
+                writes[role] = desired;
                 audio.Set(role, desired);
                 state = audio.Read();
-                if (!target.Connected(state)) break;
+                if (!target.Connected(state) || Conflict(state)) break;
             }
-            for (int n = 0; n < 5 && target.Connected(state) && !Correct(state); n++) { Thread.Sleep(35); state = audio.Read(); }
+            for (int n = 0; n < 5 && target.Connected(state) && !Correct(state) && !Conflict(state); n++) { Thread.Sleep(35); state = audio.Read(); }
             if (target.Connected(state) && Correct(state)) return state;
         }
         catch (Exception ex) { error = ex; }
@@ -62,17 +68,29 @@ internal static class Switcher
         // Keep system exception details out of user-facing messages.
         string cause = error != null ? "WindowsSwitchFailed" : target.Connected(state) ? "VerifyFailed" : "LostDevice";
         bool restored = false;
-        try { Restore(audio, before); restored = true; } catch { /* report the partial failure below */ }
+        try { Restore(audio, before, External); restored = true; } catch { /* report the partial failure below */ }
         throw new InvalidOperationException(T(cause) + " " + T(restored ? "FailedRestored" : "Failed"), error);
     }
-    public static void Restore(IAudio audio, Snapshot before)
+    public static void Restore(IAudio audio, Snapshot before, Func<Role, string, bool>? external = null)
     {
-        foreach (var role in Enum.GetValues<Role>())
+        var roles = Enum.GetValues<Role>();
+        var preserve = new Dictionary<Role, string>();
+        string? restoredConsole = null;
+        foreach (var role in roles)
         {
             try
             {
                 var current = audio.Read();
-                if (before[role] is { } id && current[role] != id && current.Find(id) != null) audio.Set(role, id);
+                // Capture other apps' choices before restoring console, which may
+                // otherwise drag a new communications default back with it.
+                if (external != null)
+                    foreach (var other in roles)
+                        if (current[other] is { } value && value != restoredConsole && external(other, value))
+                            preserve[other] = value;
+                var id = preserve.GetValueOrDefault(role) ?? before[role];
+                if (id == null || current[role] == id || current.Find(id) == null) continue;
+                if (role == Role.Console) restoredConsole = id;
+                audio.Set(role, id);
             }
             catch { /* attempt remaining roles even when one disappeared */ }
         }

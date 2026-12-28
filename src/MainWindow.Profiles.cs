@@ -33,8 +33,10 @@ internal partial class MainWindow
         Inform(T("ProfileChanged"));
     }
 
+    private EndpointLevel? profileLevel;
     private void RenderProfiles()
     {
+        profileLevel = history.MatchingLevel(Draft, state);
         ProfileList.Children.Clear();
         if (Draft.Profiles.Count == 0)
         {
@@ -67,7 +69,7 @@ internal partial class MainWindow
             AddReorderControls(ProfileList, row, index, Draft.Profiles.Count, profile.Name);
 
             bool available = profile.Available(state);
-            bool active = available && profile.Matches(state);
+            bool active = available && profile.Matches(state) && profile.VolumeMatches(profileLevel);
             string summary = Draft.Summary(profile, state);
             var apply = Button("", () => OnProfile?.Invoke(profile, Draft), "Flat");
             apply.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -79,7 +81,8 @@ internal partial class MainWindow
             icon.Margin = new Thickness(0, 0, 13, 0);
             content.Children.Add(icon);
             var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            labels.Children.Add(Text(profile.Name, active ? "Tone" : "Ink", Draft.Compact ? 13 : 14, active));
+            var name = Draft.Compact && profile.VolumeLabel is { } volume ? $"{profile.Name} · {volume}" : profile.Name;
+            labels.Children.Add(Text(name, active ? "Tone" : "Ink", Draft.Compact ? 13 : 14, active));
             if (!Draft.Compact || !available)
                 labels.Children.Add(Text(available ? summary : T("Offline"), "Sub", 12));
             content.Children.Add(labels);

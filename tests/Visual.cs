@@ -60,7 +60,7 @@ internal static class Visual
             { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue,
                 UndoShortcut = new(ModifierKeys.Control | ModifierKeys.Alt, Key.Z) };
             p = p.WithProfile(-1, new(ko ? "게임" : "Gaming", state.Devices[1], state.Devices[2],
-                    new(p.Common, System.Windows.Input.Key.F1)))
+                    new(p.Common, System.Windows.Input.Key.F1), VolumeMode.Limit, 35))
                 .WithProfile(-1, new(ko ? "업무" : "Work", state.Devices[0], state.Devices[2],
                     new(p.Common, System.Windows.Input.Key.F2)));
             Theme.Apply(p);
@@ -83,9 +83,10 @@ internal static class Visual
             Snapshot(hover, "hover" + suffix);
             Showcase.Draw(hover, ko, "showcase" + suffix);
             hover.Close();
-            var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { }, () => { }, history.UnavailableReason(state));
+            var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { }, () => { },
+                history.UnavailableReason(state), history.Preview(p, state));
             Snapshot(menu, "menu" + suffix); menu.Close();
-            var osd = Flyout.RouteAlert(p, game, p.Profiles[0].Name);
+            var osd = Flyout.RouteAlert(p, game, p.Profiles[0].Name + " · " + Lang.T("SetPercent", 35));
             Snapshot(osd, "alert" + suffix); osd.Close();
             main.ModeChoice.SelectedIndex = 1;
             main.LayoutChoice.SelectedIndex = 1;

@@ -38,6 +38,30 @@ internal static partial class Checks
         Error(() => Switcher.ApplyProfile(new IgnoredCalls(sim), state, profile), "profile detects unconfirmed calls changes");
         Check(sim.State.Same(state) && sim.Calls.Contains(Role.Multimedia),
             "failed communications verification rolls back both playback roles");
+
+        foreach (bool coupled in new[] { false, true })
+        {
+            sim = new Simulated(state) { Couple = coupled };
+            Error(() => Switcher.Change(new ConcurrentCalls(sim), state, b.Id, false),
+                "a partial failure after an external calls change is reported");
+            Check(sim.State.Route == (state with { Calls = c.Id }).Route &&
+                (coupled || !sim.Calls.Contains(Role.Communications)),
+                "recovery restores playback while preserving an external calls selection");
+        }
+    }
+
+    private sealed class ConcurrentCalls(Simulated audio) : IAudio
+    {
+        public Snapshot Read() => audio.Read();
+        public void Set(Role role, string id)
+        {
+            if (role == Role.Multimedia)
+            {
+                audio.State = audio.State with { Calls = c.Id };
+                throw new System.IO.IOException();
+            }
+            audio.Set(role, id);
+        }
     }
 
     private sealed class IgnoredCalls(Simulated audio) : IAudio

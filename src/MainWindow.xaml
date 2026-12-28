@@ -53,12 +53,15 @@
             <Border Height="1" Background="{DynamicResource Line}"/>
             <DockPanel x:Name="UndoRow" Margin="5,7,12,7">
               <Button x:Name="UndoKey" DockPanel.Dock="Right" Padding="11,4" ToolTip="{DynamicResource Lang.EditKey}"/>
-              <Button x:Name="Restore" Style="{DynamicResource Flat}" HorizontalContentAlignment="Left"
+              <Button x:Name="Restore" Style="{DynamicResource Flat}" HorizontalContentAlignment="Stretch"
                       AutomationProperties.Name="{DynamicResource Lang.Undo}" ToolTipService.ShowOnDisabled="True">
-                <StackPanel Orientation="Horizontal">
+                <DockPanel>
                   <TextBlock x:Name="UndoIcon" Text="&#xE7A7;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="1,0,13,0"/>
-                  <TextBlock x:Name="UndoLabel" Text="{DynamicResource Lang.Undo}" FontSize="14"/>
-                </StackPanel>
+                  <StackPanel>
+                    <TextBlock x:Name="UndoLabel" Text="{DynamicResource Lang.Undo}" FontSize="14"/>
+                    <TextBlock x:Name="UndoPreview" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
               </Button>
             </DockPanel>
           </StackPanel>

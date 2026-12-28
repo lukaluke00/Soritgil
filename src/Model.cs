@@ -13,6 +13,7 @@ internal enum UiMode { System, Light, Dark }
 internal enum Tint { System, Blue, Mint, Violet }
 internal enum Notice { BottomCenter, BottomRight, Off }
 internal enum NoticeLength { Short, Normal, Long }
+internal enum VolumeMode { Keep, Set, Limit }
 
 internal readonly record struct Shortcut(ModifierKeys Mods, Key Key)
 {
@@ -39,11 +40,31 @@ internal readonly record struct Shortcut(ModifierKeys Mods, Key Key)
     }
 }
 internal sealed record Slot(Output Device, Shortcut Hotkey);
-internal sealed record AudioProfile(string Name, Output Playback, Output? Calls, Shortcut? Hotkey = null)
+internal sealed record AudioProfile(string Name, Output Playback, Output? Calls, Shortcut? Hotkey = null,
+    VolumeMode VolumeMode = VolumeMode.Keep, int? VolumePercent = null)
 {
+    public void ValidateVolume()
+    {
+        if (!Enum.IsDefined(VolumeMode) ||
+            (VolumeMode == VolumeMode.Keep ? VolumePercent != null : VolumePercent is not (>= 0 and <= 100)))
+            throw new InvalidDataException(T("BadVolume"));
+    }
+
+    [JsonIgnore]
+    public string? VolumeLabel => VolumeMode switch
+    {
+        VolumeMode.Set => T("SetPercent", VolumePercent!.Value),
+        VolumeMode.Limit => T("LimitPercent", VolumePercent!.Value),
+        _ => null
+    };
+
     public bool Available(Snapshot state) => state.Find(Playback.Id) != null && (Calls == null || state.Find(Calls.Id) != null);
     public bool Matches(Snapshot state) => state.Console == Playback.Id && state.Media == Playback.Id &&
         (Calls == null || state.Calls == Calls.Id);
+    public bool VolumeMatches(EndpointLevel? current) => VolumeMode == VolumeMode.Keep ||
+        (current is { } level && (VolumeMode == VolumeMode.Set
+            ? VolumeChange.Percent(level.Scalar) == VolumePercent
+            : VolumeChange.Percent(level.Scalar) <= VolumePercent));
 }
 internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false);
 internal sealed record Preferences
@@ -63,7 +84,8 @@ internal sealed record Preferences
     public string Summary(AudioProfile profile, Snapshot state)
     {
         string Label(Output device) => Display(state.Find(device.Id) ?? device);
-        return T("ProfileSummary", Label(profile.Playback), profile.Calls == null ? T("Keep") : Label(profile.Calls));
+        var outputs = T("ProfileSummary", Label(profile.Playback), profile.Calls == null ? T("Keep") : Label(profile.Calls));
+        return profile.VolumeLabel is { } volume ? $"{volume}    {outputs}" : outputs;
     }
 
     public Preferences WithProfile(int index, AudioProfile profile)
@@ -173,6 +195,7 @@ internal sealed record Preferences
             if (!names.Add(profile.Name)) throw new InvalidDataException(T("DuplicateProfile"));
             if (!Valid(profile.Playback) || profile.Calls != null && !Valid(profile.Calls))
                 throw new InvalidDataException(T("BadDevices"));
+            profile.ValidateVolume();
             if (profile.Hotkey is { } key) Add(key, new(null, profile));
         }
         return keys;

@@ -103,14 +103,25 @@ internal partial class MainWindow : Window
     }
     internal void UpdateState(Snapshot next)
     {
-        if (state.Same(next)) { UpdateUndo(next); return; }
+        if (state.Same(next))
+        {
+            UpdateUndo(next);
+            if (profileLevel != history.MatchingLevel(Draft, next)) RenderProfiles();
+            return;
+        }
         state = next; RenderRows();
     }
     private void UpdateUndo(Snapshot current)
     {
         string? reason = ReferenceEquals(current, Snapshot.Empty) ? T("RefreshError") : history.UnavailableReason(current);
+        string? preview = reason == null ? history.Preview(Draft, current) : null;
+        UndoLabel.Text = T(history.VolumeOnly ? "UndoVolume" : "Undo");
+        UndoPreview.Text = preview ?? "";
+        UndoPreview.Visibility = preview == null ? Visibility.Collapsed : Visibility.Visible;
         Restore.IsEnabled = reason == null;
-        Restore.ToolTip = reason ?? T("Undo");
+        Restore.ToolTip = reason ?? preview ?? UndoLabel.Text;
+        AutomationProperties.SetName(Restore, UndoLabel.Text);
+        AutomationProperties.SetHelpText(Restore, (string)Restore.ToolTip);
     }
     private void UpdateStyle()
     {

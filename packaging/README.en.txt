@@ -1,4 +1,4 @@
-﻿Soritgil v0.5.0  |  Windows 11 x64
+﻿Soritgil v0.6.0  |  Windows 11 x64
 Switch outputs with a shortcut or the tray menu. Save your playback and
 call devices in an audio profile to switch both in one step.
 
@@ -17,7 +17,7 @@ Get started
 This version is unsigned. Windows may show a warning or block the app.
 Open PowerShell in the folder containing the ZIP and run
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.5.0-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.6.0-win-x64-*.zip
 
 Compare the hash with the entry for the same filename in SHA256SUMS.txt
 from a trusted source. If they differ or you can't verify the source,
@@ -42,10 +42,20 @@ Calls stay on the current communications output by default. Turn on
 "Also switch the communications output" to move calls when you pick or cycle
 through individual devices. Apps with their own output settings keep them.
 
-Choose "Restore previous outputs" in the tray menu or settings to undo the
-last successful switch once. Soritgil keeps one change in memory and clears
-it on exit. If another app or Windows changed the defaults, or a required
-device is disconnected, Soritgil leaves the current outputs in place.
+Restore previous outputs
+
+In the tray menu or settings, preview your previous playback and calls
+devices by name or alias. If a profile changed the volume, the preview also
+shows which device and level will be restored.
+
+Choose "Restore previous outputs" to undo the last actual change once.
+If only the volume changed, choose "Restore previous volume". Soritgil
+keeps one entry in memory, clears it on exit and writes no history log.
+If you adjust volume or mute after running a profile, restore preserves
+those changes.
+
+If another app or Windows changed the defaults, or a required device is
+disconnected, Soritgil leaves the current outputs in place.
 
 The restore shortcut is off by default. To set one, select "No shortcut"
 next to "Restore previous outputs" in settings, enable "Assign a shortcut",
@@ -70,17 +80,37 @@ To choose devices manually, follow these steps.
 3. Optionally select "Assign a shortcut". Select "Apply", then "Save to tray"
    to use the profile from the tray menu or with its shortcut.
 
-Click a profile name in settings to switch immediately. If a required device
+Click a profile name in settings to run it immediately. If a required device
 disconnects, reconnect it or select "Edit" to choose another before using the
 profile. To delete a profile, click the trash icon and confirm.
+
+Playback volume
+
+In the profile editor, choose a "Playback volume" setting.
+
+• "Keep current volume" leaves the device’s volume unchanged. This is the
+  default for v0.5 profiles and all new profiles, including those created
+  with "Add from current outputs".
+• "Set to this volume" raises or lowers the volume to the selected level.
+• "Lower only if above this level" leaves quieter settings alone. For
+  example, a target of 30% lowers 60% to 30% and leaves 20% unchanged.
+
+Choose a level from 0 to 100%. Soritgil applies it once when you run the
+profile, even if the device is already active. This changes the playback
+device’s master volume for every app using it. Mute and the volume of a
+separate communications device stay unchanged.
+
+Selecting a different playback device in the editor resets the setting to
+"Keep current volume". Selecting or cycling through individual devices
+leaves the volume unchanged.
 
 Settings and privacy
 
 To reorder favorites or profiles, drag a row by its handle or use the up
 and down buttons. Cycling follows the favorites order. Shortcuts stay with
 their devices and profiles. "Save to tray" keeps your changes. "Cancel"
-discards unsaved edits, including reordering and deletions. Any output you
-already switched stays active.
+discards unsaved edits, including reordering and deletions. Output and
+volume changes you already applied stay in effect.
 
 Switch notifications show the playback and communications outputs that
 Windows confirmed. If all roles use the same device, it appears once. Error

@@ -11,6 +11,13 @@ internal sealed class ProfileDialog : Editor
         MaxLength = Output.AliasLimit, MinHeight = 34, VerticalContentAlignment = VerticalAlignment.Center
     };
     internal readonly ComboBox PlaybackChoice = OutputPicker(), CallsChoice = OutputPicker();
+    private const int InitialPercent = 30;
+    internal readonly ComboBox VolumeChoice = new() { MinHeight = 34 };
+    internal readonly Slider VolumeSlider = new()
+    {
+        Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 5, TickFrequency = 1,
+        IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, MinHeight = 28
+    };
     internal readonly CheckBox UseShortcut = new() { Margin = new(0, 14, 0, 6) };
     internal readonly Dictionary<ModifierKeys, CheckBox> Modifiers = [];
     internal readonly ComboBox KeyList = new() { MinWidth = 0, Width = 104, MinHeight = 32 };
@@ -70,6 +77,26 @@ internal sealed class ProfileDialog : Editor
         if (profile?.Calls is { } calls) CallsChoice.SelectedValue = calls.Id;
         else CallsChoice.SelectedIndex = 0;
 
+        Field(T("VolumeModeLabel"), VolumeChoice);
+        VolumeChoice.ItemsSource = new[] { T("VolumeKeep"), T("VolumeSet"), T("VolumeLimit") };
+        VolumeChoice.SelectedIndex = (int)(profile?.VolumeMode ?? VolumeMode.Keep);
+        var volumeDetails = new StackPanel { Margin = new(0, 6, 0, 0) };
+        var level = new DockPanel();
+        var percent = Text("", "Tone", 14, true);
+        percent.TextAlignment = TextAlignment.Right;
+        percent.Width = 54;
+        Right(level, percent);
+        VolumeSlider.Value = profile?.VolumePercent ?? InitialPercent;
+        AutomationProperties.SetName(VolumeSlider, T("VolumePercentLabel"));
+        AutomationProperties.SetHelpText(VolumeSlider, T("VolumeDeviceHint"));
+        level.Children.Add(VolumeSlider);
+        volumeDetails.Children.Add(level);
+        var hint = Text(T("VolumeDeviceHint"), "Sub", 12);
+        hint.TextWrapping = TextWrapping.Wrap;
+        hint.Margin = new(0, 3, 0, 0);
+        volumeDetails.Children.Add(hint);
+        root.Children.Add(volumeDetails);
+
         UseShortcut.Content = T("ProfileShortcut");
         UseShortcut.IsChecked = profile?.Hotkey != null;
         root.Children.Add(UseShortcut);
@@ -98,6 +125,10 @@ internal sealed class ProfileDialog : Editor
         void Check()
         {
             keys.IsEnabled = UseShortcut.IsChecked == true;
+            var mode = (VolumeMode)VolumeChoice.SelectedIndex;
+            int? value = mode == VolumeMode.Keep ? null : (int)Math.Round(VolumeSlider.Value);
+            volumeDetails.Visibility = value.HasValue ? Visibility.Visible : Visibility.Collapsed;
+            percent.Text = value.HasValue ? $"{value}%" : "";
             if (NameInput.Text.Length == 0 && PlaybackChoice.SelectedIndex >= 0)
             {
                 Accept.IsEnabled = false;
@@ -115,11 +146,19 @@ internal sealed class ProfileDialog : Editor
                     if (KeyList.SelectedIndex < 0) throw new InvalidOperationException(T("KeyRequired"));
                     key = new Shortcut(mods, Shortcut.Keys[KeyList.SelectedIndex]);
                 }
-                return prefs.WithProfile(index, new AudioProfile(NameInput.Text, playback, Selected(CallsChoice), key));
+                return prefs.WithProfile(index, new AudioProfile(NameInput.Text, playback, Selected(CallsChoice), key, mode, value));
             }, T(!keys.IsEnabled ? "ProfileHint" : mods.HasFlag(ModifierKeys.Windows) ? "WindowsKey" : "KeyCheck"));
         }
         NameInput.TextChanged += (_, _) => Check();
-        foreach (var picker in new[] { PlaybackChoice, CallsChoice, KeyList })
+        PlaybackChoice.SelectionChanged += (_, _) =>
+        {
+            // Never carry a volume chosen for one output over to another.
+            VolumeChoice.SelectedIndex = (int)VolumeMode.Keep;
+            VolumeSlider.Value = InitialPercent;
+            Check();
+        };
+        VolumeSlider.ValueChanged += (_, _) => Check();
+        foreach (var picker in new[] { VolumeChoice, CallsChoice, KeyList })
             picker.SelectionChanged += (_, _) => Check();
         foreach (var box in Modifiers.Values.Append(UseShortcut))
         {
