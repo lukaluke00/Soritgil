@@ -12,6 +12,7 @@ namespace Soritgil;
 internal enum UiMode { System, Light, Dark }
 internal enum Tint { System, Blue, Mint, Violet }
 internal enum Notice { BottomCenter, BottomRight, Off }
+internal enum NoticeLength { Short, Normal, Long }
 
 internal readonly record struct Shortcut(ModifierKeys Mods, Key Key)
 {
@@ -44,13 +45,14 @@ internal sealed record AudioProfile(string Name, Output Playback, Output? Calls,
     public bool Matches(Snapshot state) => state.Console == Playback.Id && state.Media == Playback.Id &&
         (Calls == null || state.Calls == Calls.Id);
 }
-internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null);
+internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false);
 internal sealed record Preferences
 {
     public List<Slot> Slots { get; init; } = [];
     public List<AudioProfile> Profiles { get; init; } = [];
     public ModifierKeys Common { get; init; } = ModifierKeys.Control | ModifierKeys.Alt;
     public Shortcut Cycle { get; init; } = new(ModifierKeys.Control | ModifierKeys.Alt, Key.D0);
+    public Shortcut? UndoShortcut { get; init; }
     public bool LinkCalls { get; init; }
     public bool Compact { get; init; }
     public UiLanguage Language { get; init; }
@@ -96,6 +98,9 @@ internal sealed record Preferences
     public UiMode Mode { get; init; }
     public Tint Accent { get; init; }
     public Notice Notification { get; init; }
+    public NoticeLength Duration { get; init; } = NoticeLength.Normal;
+    [JsonIgnore]
+    public int NotificationMs => Duration switch { NoticeLength.Short => 1100, NoticeLength.Long => 5000, _ => 2500 };
 
     public static Preferences Suggest(Snapshot snapshot) =>
         new Preferences().WithDevices(OutputOrder.Suggest(snapshot.Devices, snapshot.Console));
@@ -105,6 +110,7 @@ internal sealed record Preferences
         var items = selected.ToArray();
         var previous = Slots.Where(s => items.Any(o => o.Id == s.Device.Id)).ToDictionary(s => s.Device.Id);
         var used = previous.Values.Select(s => s.Hotkey).Append(Cycle).ToHashSet();
+        if (UndoShortcut is { } undo) used.Add(undo);
         foreach (var profile in Profiles)
             if (profile.Hotkey is { } key) used.Add(key);
         var result = new List<Slot>();
@@ -137,7 +143,8 @@ internal sealed record Preferences
     {
         if (Aliases == null || Aliases.Any(a => string.IsNullOrWhiteSpace(a.Key) || !Output.ValidAlias(a.Value)))
             throw new InvalidDataException(T("AliasError"));
-        if (!Enum.IsDefined(Language) || !Enum.IsDefined(Mode) || !Enum.IsDefined(Accent) || !Enum.IsDefined(Notification) || !Shortcut.ValidMods(Common))
+        if (!Enum.IsDefined(Language) || !Enum.IsDefined(Mode) || !Enum.IsDefined(Accent) ||
+            !Enum.IsDefined(Notification) || !Enum.IsDefined(Duration) || !Shortcut.ValidMods(Common))
             throw new InvalidDataException(T("BadSettings"));
         if (Slots is null || Slots.Count is < 1 or > 9) throw new InvalidDataException(T("Limit"));
         Dictionary<Shortcut, HotkeyTarget> keys = new();
@@ -148,6 +155,7 @@ internal sealed record Preferences
             if (!keys.TryAdd(k, target)) throw new InvalidDataException(T("Duplicate", k));
         }
         Add(Cycle, new(null));
+        if (UndoShortcut is { } undo) Add(undo, new(null, Undo: true));
         var devices = new HashSet<string>();
         static bool Valid(Output? device) => !string.IsNullOrWhiteSpace(device?.Id) && !string.IsNullOrWhiteSpace(device.Name);
         foreach (var s in Slots)

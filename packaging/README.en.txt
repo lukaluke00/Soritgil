@@ -1,4 +1,4 @@
-﻿Soritgil v0.4.1  |  Windows 11 x64
+﻿Soritgil v0.5.0  |  Windows 11 x64
 Switch outputs with a shortcut or the tray menu. Save your playback and
 call devices in an audio profile to switch both in one step.
 
@@ -17,7 +17,7 @@ Get started
 This version is unsigned. Windows may show a warning or block the app.
 Open PowerShell in the folder containing the ZIP and run
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.4.1-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.5.0-win-x64-*.zip
 
 Compare the hash with the entry for the same filename in SHA256SUMS.txt
 from a trusted source. If they differ or you can't verify the source,
@@ -42,23 +42,51 @@ Calls stay on the current communications output by default. Turn on
 "Also switch the communications output" to move calls when you pick or cycle
 through individual devices. Apps with their own output settings keep them.
 
+Choose "Restore previous outputs" in the tray menu or settings to undo the
+last successful switch once. Soritgil keeps one change in memory and clears
+it on exit. If another app or Windows changed the defaults, or a required
+device is disconnected, Soritgil leaves the current outputs in place.
+
+The restore shortcut is off by default. To set one, select "No shortcut"
+next to "Restore previous outputs" in settings, enable "Assign a shortcut",
+choose a combination and save. "Edit modifiers" leaves restore and profile
+shortcuts unchanged.
+
 Audio profiles
+
+Choose "Add from current outputs" to fill in both devices, including the
+specific device currently handling calls. Both must be connected and Windows
+must use the same device for console and multimedia playback. Enter a name,
+select "Apply" to update the draft, then "Save to tray" to save the profile.
+
+To choose devices manually, follow these steps.
 
 1. Select "Add profile", enter a unique name and choose any connected
    playback device, including one outside your favorites.
-2. Select "Keep current communications output" or choose a device for calls.
-   It can be the playback device. Profiles use this choice regardless of
-   "Also switch the communications output".
-3. Optionally select "Assign a shortcut". "Edit modifiers" leaves profile
-   shortcuts unchanged. Select "Apply", then "Save to tray" to use the
-   profile from the tray menu or with its shortcut.
+2. Choose a specific device for calls or "Keep current communications output"
+   to leave calls on whichever device is active when you run the profile.
+   Profiles use this choice regardless of "Also switch the communications
+   output".
+3. Optionally select "Assign a shortcut". Select "Apply", then "Save to tray"
+   to use the profile from the tray menu or with its shortcut.
 
 Click a profile name in settings to switch immediately. If a required device
 disconnects, reconnect it or select "Edit" to choose another before using the
-profile. To delete a profile, click the trash icon and confirm. "Cancel" in
-settings discards unsaved edits and deletions. The active output stays the same.
+profile. To delete a profile, click the trash icon and confirm.
 
 Settings and privacy
+
+To reorder favorites or profiles, drag a row by its handle or use the up
+and down buttons. Cycling follows the favorites order. Shortcuts stay with
+their devices and profiles. "Save to tray" keeps your changes. "Cancel"
+discards unsaved edits, including reordering and deletions. Any output you
+already switched stays active.
+
+Switch notifications show the playback and communications outputs that
+Windows confirmed. If all roles use the same device, it appears once. Error
+messages explain why a switch failed and report the outcome of any recovery
+attempt. Choose 1.1, 2.5 (default) or 5 seconds, or turn notifications off.
+With notifications on, errors stay visible for at least 3.5 seconds.
 
 Choose Korean or English at the top of the window. To rename a device in
 Soritgil, select "Alias", enter a name and select "Apply". Removing a device

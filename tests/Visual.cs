@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 internal static class Visual
 {
@@ -56,13 +57,17 @@ internal static class Visual
                 .WithAlias("game", ko ? "게이밍 헤드셋" : "Gaming headset")
                 .WithAlias("chat", ko ? "음성 채팅" : "Voice chat")
                 with
-            { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue };
+            { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue,
+                UndoShortcut = new(ModifierKeys.Control | ModifierKeys.Alt, Key.Z) };
             p = p.WithProfile(-1, new(ko ? "게임" : "Gaming", state.Devices[1], state.Devices[2],
                     new(p.Common, System.Windows.Input.Key.F1)))
                 .WithProfile(-1, new(ko ? "업무" : "Work", state.Devices[0], state.Devices[2],
                     new(p.Common, System.Windows.Input.Key.F2)));
             Theme.Apply(p);
-            var main = new MainWindow(new Simulated(state), p, state);
+            var game = state with { Console = "game", Media = "game" };
+            var history = new RouteHistory();
+            history.Record(game, state);
+            var main = new MainWindow(new Simulated(state), p, state, history: history);
             Snapshot(main, "main" + suffix);
             if (main.Title != (ko ? "소릿길" : "Soritgil") || main.Wave.Source != Theme.Mark || main.Icon == null)
                 throw new InvalidOperationException("Soritgil window branding is incomplete.");
@@ -78,15 +83,15 @@ internal static class Visual
             Snapshot(hover, "hover" + suffix);
             Showcase.Draw(hover, ko, "showcase" + suffix);
             hover.Close();
-            var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { });
+            var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { }, () => { }, history.UnavailableReason(state));
             Snapshot(menu, "menu" + suffix); menu.Close();
-            var osd = Flyout.Alert(p.Display(state.Devices[1]), Theme.Glyph(state.Devices[1]));
+            var osd = Flyout.RouteAlert(p, game, p.Profiles[0].Name);
             Snapshot(osd, "alert" + suffix); osd.Close();
             main.ModeChoice.SelectedIndex = 1;
             main.LayoutChoice.SelectedIndex = 1;
             main.ColorChoice.SelectedIndex = 2;
             main.Width = 580;
-            main.Height = 800;
+            main.Height = 852;
             Snapshot(main, "compact" + suffix);
             main.Close();
         }

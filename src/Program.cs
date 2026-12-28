@@ -37,7 +37,9 @@ internal sealed class Controller : IDisposable
     private readonly LoginStart login;
     private readonly Hotkeys keys = new();
     private readonly TrayIcon tray = new();
+    private readonly RouteHistory history = new();
     private Preferences? saved;
+    private string? lastRouteError;
     internal MainWindow? Main { get; private set; }
     internal Flyout? Menu, Hover, Toast;
     internal TrayIcon Tray => tray;
@@ -55,7 +57,8 @@ internal sealed class Controller : IDisposable
         };
         keys.Triggered += target =>
         {
-            if (target.Profile is { } profile) ApplyProfile(profile, Active);
+            if (target.Undo) Undo(Active);
+            else if (target.Profile is { } profile) ApplyProfile(profile, Active);
             else Switch(target.DeviceId, Active);
         };
         tray.Open += point =>
@@ -66,12 +69,17 @@ internal sealed class Controller : IDisposable
         };
         tray.Hover += ShowHover;
         tray.Leave += HideHover;
-        tray.Refresh += () => Hover?.SetHover(Active, Read());
+        tray.Refresh += () => Hover?.SetHover(Active, Read(), lastRouteError);
         SystemEvents.UserPreferenceChanged += SystemChanged;
     }
     private Snapshot Read()
     {
-        try { return audio.Read(); }
+        try
+        {
+            var result = audio.Read();
+            history.Observe(result);
+            return result;
+        }
         catch { return Snapshot.Empty; }
     }
     internal void Start()
@@ -105,10 +113,11 @@ internal sealed class Controller : IDisposable
         }
         var state = Read();
         var loginState = login.Read();
-        var main = new MainWindow(audio, saved ?? Preferences.Suggest(state), state, saved == null, loginState);
+        var main = new MainWindow(audio, saved ?? Preferences.Suggest(state), state, saved == null, loginState, history);
         Main = main;
         main.OnSwitch = Switch;
         main.OnProfile = ApplyProfile;
+        main.OnUndo = Undo;
         main.OnSave = p =>
         {
             keys.Install(p, () => login.Save(loginState, main.Login.IsChecked == true, () =>
@@ -119,15 +128,12 @@ internal sealed class Controller : IDisposable
                     throw new InvalidOperationException(T("SaveFailed"), ex);
                 }
             }));
+            if (saved?.Language != p.Language) lastRouteError = null;
             saved = p;
             main.Close();
-            Alert(T("Saved"), "\uE73E", p, false, 1600);
+            Alert(p, () => Flyout.Alert(T("Saved"), "\uE73E"), 1600);
         };
-        main.OnPreview = (p, s) =>
-        {
-            var current = s.Find(s.Console);
-            Alert(current == null ? T("PreviewAlert") : p.Display(current), current == null ? "\uE767" : Theme.Glyph(current), p, false, 1500);
-        };
+        main.OnPreview = (p, s) => Alert(p, () => Flyout.RouteAlert(p, s, T("PreviewAlert")));
         main.OnTray = (p, s) => ShowMenu(Cursor.Position, p, s);
         main.Closed += (_, _) =>
         {
@@ -140,48 +146,72 @@ internal sealed class Controller : IDisposable
         };
         main.Show(); main.Activate();
     }
-    private void Alert(string text, string icon, Preferences p, bool error = false, int duration = 1100)
+    private void Alert(Preferences p, Func<Flyout> create, int? duration = null)
     {
         Toast?.Close();
         if (p.Notification == Notice.Off) return;
-        var toast = Flyout.Alert(text, icon, error);
+        var toast = create();
         Toast = toast; toast.Closed += (_, _) => { if (Toast == toast) Toast = null; };
-        toast.Place(Cursor.Position, p.Notification, duration);
+        toast.Place(Cursor.Position, p.Notification, duration ?? p.NotificationMs);
     }
-    internal void Switch(string? id, Preferences p) => Route(id, null, p);
-    internal void ApplyProfile(AudioProfile profile, Preferences p) => Route(profile.Playback.Id, profile, p);
-    private void Route(string? id, AudioProfile? profile, Preferences p)
+    internal void Switch(string? id, Preferences p) => Route(p, null, before =>
     {
+        string target = id ?? p.Next(before) ?? throw new InvalidOperationException(T("NoOther"));
+        return Switcher.Change(audio, before, target, p.LinkCalls);
+    });
+    internal void ApplyProfile(AudioProfile profile, Preferences p) =>
+        Route(p, profile.Name, before => Switcher.ApplyProfile(audio, before, profile));
+    internal void Undo(Preferences p) => Route(p, T("Restored"), null);
+
+    private void Route(Preferences p, string? title, Func<Snapshot, Snapshot>? change)
+    {
+        Snapshot after;
         try
         {
-            var before = audio.Read();
-            id ??= p.Next(before);
-            if (id == null) throw new InvalidOperationException(T("NoOther"));
-            var after = profile == null ? Switcher.Change(audio, before, id, p.LinkCalls) :
-                Switcher.ApplyProfile(audio, before, profile);
-            var current = after.Find(id) ?? throw new InvalidOperationException(T("Disconnected"));
-            string message = profile == null ? p.Display(current) : profile.Name + " · " + p.Display(current);
-            Main?.UpdateState(after); Main?.Inform(T("Current") + " · " + message);
-            Hover?.SetHover(Active, after);
-            Alert(message, Theme.Glyph(current), p);
+            if (change == null) after = history.Undo(audio);
+            else
+            {
+                Snapshot before;
+                try { before = audio.Read(); }
+                catch (Exception ex) { throw new InvalidOperationException(T("RefreshError"), ex); }
+                history.Observe(before);
+                after = change(before);
+                history.Record(before, after);
+            }
         }
         catch (Exception ex)
         {
-            Main?.Inform(ex.Message, true);
-            Alert(ex.Message, "\uE7BA", p, true, 2300);
+            var error = ex is InvalidOperationException ? ex.Message : T("WindowsSwitchFailed");
+            lastRouteError = error;
+            var actual = Read();
+            if (actual != Snapshot.Empty)
+            {
+                Main?.UpdateState(actual);
+                Hover?.SetHover(Active, actual, error);
+            }
+            Main?.Inform(error, true);
+            Alert(p, () => Flyout.Alert(error, "\uE7BA", true), Math.Max(3500, p.NotificationMs));
+            return;
         }
+        lastRouteError = null;
+        Main?.UpdateState(after);
+        var name = after.Find(after.Console) is { } current ? p.Display(current) : T("None");
+        Main?.Inform((title ?? T("Current")) + " · " + name);
+        Hover?.SetHover(Active, after);
+        Alert(p, () => Flyout.RouteAlert(p, after, title));
     }
     private void HideHover() { Hover?.Close(); Hover = null; }
     internal void ShowHover(Point anchor)
     {
         if (closing || Menu != null || Hover != null) return;
-        Hover = Flyout.Hover(Active, Read()); Hover.Place(anchor);
+        Hover = Flyout.Hover(Active, Read(), lastRouteError); Hover.Place(anchor);
     }
     internal void ShowMenu(Point anchor, Preferences p, Snapshot state)
     {
         HideHover();
         if (Menu != null) { Menu.Close(); return; }
-        var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p));
+        var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
+            () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state));
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }
     private void Exit()

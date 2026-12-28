@@ -17,14 +17,18 @@ internal partial class MainWindow : Window
     internal Action<Preferences, Snapshot>? OnTray;
     internal Action<string?, Preferences>? OnSwitch;
     internal Action<AudioProfile, Preferences>? OnProfile;
+    internal Action<Preferences>? OnUndo;
+    private readonly RouteHistory history;
     internal ShortcutDialog? Editing;
     private bool translating;
     private readonly bool firstRun;
     private readonly LoginState loginState;
     internal bool InDialog => OwnedWindows.Count > 0;
 
-    internal MainWindow(IAudio audio, Preferences initial, Snapshot initialState, bool first = false, LoginState loginState = default)
+    internal MainWindow(IAudio audio, Preferences initial, Snapshot initialState, bool first = false, LoginState loginState = default,
+        RouteHistory? history = null)
     {
+        this.history = history ?? new RouteHistory();
         this.audio = audio; state = initialState; Draft = initial;
         this.loginState = loginState;
         firstRun = first;
@@ -45,7 +49,7 @@ internal partial class MainWindow : Window
             SetLabels();
             UpdateStyle();
         };
-        foreach (var combo in new[] { ModeChoice, LayoutChoice, ColorChoice, Alerts })
+        foreach (var combo in new[] { ModeChoice, LayoutChoice, ColorChoice, Alerts, Duration })
             combo.SelectionChanged += (_, _) => UpdateStyle();
         Link.Click += (_, _) => UpdateStyle();
         Save.Click += (_, _) =>
@@ -58,6 +62,9 @@ internal partial class MainWindow : Window
         Tray.Click += (_, _) => OnTray?.Invoke(Draft, state);
         Pick.Click += (_, _) => PickDevices();
         AddProfile.Click += (_, _) => EditProfile(-1);
+        CaptureProfile.Click += (_, _) => EditProfile(-1, true);
+        UndoKey.Click += (_, _) => Edit(ShortcutDialog.UndoTarget);
+        Restore.Click += (_, _) => OnUndo?.Invoke(Draft);
         Common.Click += (_, _) => Edit(-2);
         refresh.Tick += (_, _) =>
         {
@@ -83,6 +90,8 @@ internal partial class MainWindow : Window
             ColorChoice.SelectedIndex = (int)Draft.Accent;
             Alerts.ItemsSource = new[] { T("Center"), T("Right"), T("Silent") };
             Alerts.SelectedIndex = (int)Draft.Notification;
+            Duration.ItemsSource = new[] { T("Short"), T("Normal"), T("Long") };
+            Duration.SelectedIndex = (int)Draft.Duration;
             LoginHint.Text = T(loginState.HintKey);
             Inform(T(firstRun ? "First" : "Ready"));
         }
@@ -94,8 +103,14 @@ internal partial class MainWindow : Window
     }
     internal void UpdateState(Snapshot next)
     {
-        if (state.Same(next)) return;
+        if (state.Same(next)) { UpdateUndo(next); return; }
         state = next; RenderRows();
+    }
+    private void UpdateUndo(Snapshot current)
+    {
+        string? reason = ReferenceEquals(current, Snapshot.Empty) ? T("RefreshError") : history.UnavailableReason(current);
+        Restore.IsEnabled = reason == null;
+        Restore.ToolTip = reason ?? T("Undo");
     }
     private void UpdateStyle()
     {
@@ -106,9 +121,10 @@ internal partial class MainWindow : Window
             Accent = (Tint)ColorChoice.SelectedIndex,
             Compact = LayoutChoice.SelectedIndex == 1,
             LinkCalls = Link.IsChecked == true,
-            Notification = (Notice)Alerts.SelectedIndex
+            Notification = (Notice)Alerts.SelectedIndex,
+            Duration = (NoticeLength)Duration.SelectedIndex
         };
-        Preview.IsEnabled = Draft.Notification != Notice.Off;
+        Preview.IsEnabled = Duration.IsEnabled = Draft.Notification != Notice.Off;
         Hint.Text = Draft.LinkCalls ? T("LinkedHint") : T("UnlinkedHint");
         Theme.Apply(Draft);
         RenderRows();
@@ -144,7 +160,13 @@ internal partial class MainWindow : Window
     {
         bool compact = Draft.Compact;
         var display = compact ? Visibility.Collapsed : Visibility.Visible;
-        Wave.Visibility = Phone.Visibility = Bell.Visibility = Power.Visibility = Hint.Visibility = display;
+        Wave.Visibility = Phone.Visibility = Bell.Visibility = Power.Visibility = Hint.Visibility = UndoIcon.Visibility = display;
+        UndoLabel.FontSize = compact ? 13 : 14;
+        UndoRow.Margin = new Thickness(5, compact ? 5 : 8, 12, compact ? 5 : 8);
+        UndoKey.MinHeight = compact ? 28 : 32;
+        UndoKey.Content = Draft.UndoShortcut?.ToString() ?? T("NoShortcut");
+        AutomationProperties.SetName(UndoKey, T("KeyFor", T("Undo"), UndoKey.Content));
+        UpdateUndo(state);
         LoginHint.Visibility = loginState.Status is LoginStatus.Off or LoginStatus.On ? display : Visibility.Visible;
         CallsRow.Margin = AlertsRow.Margin = LoginRow.Margin = new Thickness(15, compact ? 6 : 10, 15, compact ? 6 : 10);
         List.Children.Clear();
@@ -165,7 +187,7 @@ internal partial class MainWindow : Window
         Current.Text = NameFor(state.Console) + "      ·      " + T("Calls") + "   " + NameFor(state.Calls);
         Current.ToolTip = Current.Text;
         Save.IsEnabled = Common.IsEnabled = Draft.Slots.Count != 0;
-        AddProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
+        AddProfile.IsEnabled = CaptureProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
     }
     private void AddRow(int index, Output? d, string detail, Shortcut key, bool offline)
     {
@@ -193,6 +215,7 @@ internal partial class MainWindow : Window
             alias.ToolTip = T("AliasFor", d.Name);
             AutomationProperties.SetName(alias, T("AliasFor", label));
             Right(row, alias);
+            AddReorderControls(List, row, index, Draft.Slots.Count, label);
         }
         var action = Button("", () => OnSwitch?.Invoke(d?.Id, Draft), "Flat");
         action.HorizontalContentAlignment = HorizontalAlignment.Stretch;

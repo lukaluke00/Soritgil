@@ -113,8 +113,8 @@ internal static partial class Checks
         Click(TrayGame());
         Check(controller.Menu == null && sim.State.Console == b.Id && sim.State.Media == b.Id && sim.State.Calls == c.Id,
             "reconnected tray profile routes both outputs");
-        var message = (TextBlock)((DockPanel)controller.Toast!.Body.Children[0]).Children[1];
-        Check(message.Text.Contains("Game") && message.Text.Contains("Headphones"), "profile toast names the profile and alias");
+        var message = ToastLabels(controller.Toast!);
+        Check(message.Contains("Game") && message.Contains("Headphones") && message.Contains(c.Label), "profile toast names the profile, alias and calls output");
         main = Open();
         main.LanguageChoice.SelectedIndex = (int)UiLanguage.Korean;
         Check((string)main.AddProfile.Content == "프로필 추가", "profile controls follow language changes");

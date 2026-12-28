@@ -15,6 +15,20 @@ internal sealed class ProfileDialog : Editor
     internal readonly Dictionary<ModifierKeys, CheckBox> Modifiers = [];
     internal readonly ComboBox KeyList = new() { MinWidth = 0, Width = 104, MinHeight = 32 };
 
+    internal static ProfileDialog FromCurrent(Preferences prefs, Snapshot state)
+    {
+        // A profile can only represent one playback endpoint for both roles.
+        if (state.Find(state.Console) == null || state.Find(state.Media) == null || state.Find(state.Calls) == null)
+            throw new InvalidOperationException(T("CaptureMissing"));
+        if (state.Console != state.Media)
+            throw new InvalidOperationException(T("CaptureSplit"));
+
+        var dialog = new ProfileDialog(prefs, state, -1) { Title = T("CaptureProfile") };
+        dialog.PlaybackChoice.SelectedValue = state.Console;
+        dialog.CallsChoice.SelectedValue = state.Calls;
+        return dialog;
+    }
+
     internal ProfileDialog(Preferences prefs, Snapshot state, int index)
         : base(T(index == -1 ? "AddProfile" : "EditProfile"), prefs)
     {

@@ -1,7 +1,7 @@
 ﻿<Window x:Class="Soritgil.MainWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="{DynamicResource Lang.App}" Width="680" Height="904" MinWidth="545" MinHeight="460"
+        Title="{DynamicResource Lang.App}" Width="680" Height="956" MinWidth="545" MinHeight="460"
         WindowStartupLocation="CenterScreen" Icon="soritgil.ico"
         TextOptions.TextFormattingMode="Display">
   <DockPanel>
@@ -47,9 +47,26 @@
           <Button x:Name="Pick" DockPanel.Dock="Right" Content="{DynamicResource Lang.Pick}" Style="{DynamicResource Link}"/>
           <TextBlock FontSize="15" FontWeight="SemiBold" Text="{DynamicResource Lang.Outputs}"/>
         </DockPanel>
-        <Border Style="{DynamicResource Card}"><StackPanel x:Name="List"/></Border>
+        <Border Style="{DynamicResource Card}">
+          <StackPanel>
+            <StackPanel x:Name="List"/>
+            <Border Height="1" Background="{DynamicResource Line}"/>
+            <DockPanel x:Name="UndoRow" Margin="5,7,12,7">
+              <Button x:Name="UndoKey" DockPanel.Dock="Right" Padding="11,4" ToolTip="{DynamicResource Lang.EditKey}"/>
+              <Button x:Name="Restore" Style="{DynamicResource Flat}" HorizontalContentAlignment="Left"
+                      AutomationProperties.Name="{DynamicResource Lang.Undo}" ToolTipService.ShowOnDisabled="True">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock x:Name="UndoIcon" Text="&#xE7A7;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="1,0,13,0"/>
+                  <TextBlock x:Name="UndoLabel" Text="{DynamicResource Lang.Undo}" FontSize="14"/>
+                </StackPanel>
+              </Button>
+            </DockPanel>
+          </StackPanel>
+        </Border>
         <DockPanel Margin="0,14,0,6">
           <Button x:Name="AddProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.AddProfile}" Style="{DynamicResource Link}"/>
+          <TextBlock DockPanel.Dock="Right" Text="·" Foreground="{DynamicResource Sub}"/>
+          <Button x:Name="CaptureProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.CaptureProfile}" Style="{DynamicResource Link}"/>
           <TextBlock Text="{DynamicResource Lang.Profiles}" FontSize="15" FontWeight="SemiBold"/>
         </DockPanel>
         <Border Style="{DynamicResource Card}"><StackPanel x:Name="ProfileList"/></Border>
@@ -65,7 +82,9 @@
             </DockPanel>
             <Border Height="1" Background="{DynamicResource Line}"/>
             <DockPanel x:Name="AlertsRow" Margin="15,10">
-              <ComboBox x:Name="Alerts" DockPanel.Dock="Right" Width="155" MinHeight="32" AutomationProperties.Name="{DynamicResource Lang.AlertPosition}"/>
+              <ComboBox x:Name="Alerts" DockPanel.Dock="Right" Width="146" MinHeight="32" AutomationProperties.Name="{DynamicResource Lang.AlertPosition}"/>
+              <ComboBox x:Name="Duration" DockPanel.Dock="Right" Width="91" MinHeight="32" Margin="0,0,8,0"
+                        ToolTip="{DynamicResource Lang.Duration}" AutomationProperties.Name="{DynamicResource Lang.Duration}"/>
               <Button x:Name="Preview" DockPanel.Dock="Right" Content="{DynamicResource Lang.Preview}" Style="{DynamicResource Link}" Margin="0,0,7,0"/>
               <TextBlock x:Name="Bell" Text="&#xEA8F;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
               <TextBlock Text="{DynamicResource Lang.Alert}" FontSize="14"/>

@@ -217,7 +217,7 @@ internal static partial class Checks
         Check(after.Right <= work.Right && after.Bottom <= work.Bottom && Math.Abs(before.Bottom - after.Bottom) < 3,
             "wrapped aliases keep hover inside the work area");
         controller.Switch(b.Id, config);
-        var message = (TextBlock)((DockPanel)controller.Toast!.Body.Children[0]).Children[1];
-        Check(message.Text == config.Display(b) && sim.State.Console == b.Id, "switch by ID and notify by alias");
+        var message = ToastLabels(controller.Toast!);
+        Check(message.Contains(config.Display(b)) && sim.State.Console == b.Id, "switch by ID and notify by alias");
     }
 }

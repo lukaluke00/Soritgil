@@ -126,6 +126,8 @@ internal static partial class Checks
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RectI r);
+    static string[] ToastLabels(Flyout toast) => toast.Body.Children.OfType<DockPanel>()
+        .SelectMany(row => row.Children.OfType<TextBlock>()).Select(t => t.Text).ToArray();
     static void Click(Button b)
     {
         var peer = new ButtonAutomationPeer(b);
@@ -177,7 +179,7 @@ internal static partial class Checks
         var monitor = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         GetWindowRect(new WindowInteropHelper(c1.Toast!).Handle, out var middle);
         Check(Math.Abs((middle.Left + middle.Right) - (monitor.Left + monitor.Right)) < 8 && middle.Bottom <= monitor.Bottom, "bottom center position");
-        c1.Switch("a", p with { Notification = Notice.BottomRight }); Visual.Pump();
+        c1.Switch("a", p with { Notification = Notice.BottomRight, Duration = NoticeLength.Short }); Visual.Pump();
         GetWindowRect(new WindowInteropHelper(c1.Toast!).Handle, out var right);
         Check(right.Right <= monitor.Right && monitor.Right - right.Right < 70 && right.Bottom <= monitor.Bottom, "bottom right position");
         Visual.Pump(1250);

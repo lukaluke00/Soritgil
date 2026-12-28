@@ -47,6 +47,7 @@ internal static partial class Checks
         var store = new SettingsStore(path);
         File.WriteAllText(path, original);
         var loaded = store.Load()!;
+        Check(loaded.UndoShortcut == null && loaded.Duration == NoticeLength.Normal, "existing settings need no new global shortcut");
         Verify(loaded, Notice.BottomRight, "load");
         store.Save(loaded with { Notification = Notice.Off });
         Check(File.ReadAllText(path + ".bak") == original, "first save backs up the original settings without profiles");

@@ -6,12 +6,16 @@ namespace Soritgil;
 
 internal partial class MainWindow
 {
-    private void EditProfile(int index)
+    private void EditProfile(int index, bool capture = false)
     {
+        Snapshot current;
+        try { current = audio.Read(); }
+        catch { Inform(T("RefreshError"), true); return; }
         try
         {
-            UpdateState(audio.Read());
-            var editor = new ProfileDialog(Draft, state, index) { Owner = this };
+            UpdateState(current);
+            var editor = capture ? ProfileDialog.FromCurrent(Draft, current) : new ProfileDialog(Draft, current, index);
+            editor.Owner = this;
             if (editor.ShowDialog() != true) return;
             Draft = editor.Result;
             RenderProfiles();
@@ -60,6 +64,7 @@ internal partial class MainWindow
             Right(row, edit);
             if (profile.Hotkey is { } hotkey)
                 Right(row, Text(hotkey.ToString(), "Sub", 12));
+            AddReorderControls(ProfileList, row, index, Draft.Profiles.Count, profile.Name);
 
             bool available = profile.Available(state);
             bool active = available && profile.Matches(state);

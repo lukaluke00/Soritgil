@@ -13,7 +13,7 @@ class TestProgram
         catch (Exception ex)
         {
             // System exceptions and stack traces can contain local paths or endpoint details.
-            Console.Error.WriteLine(args.Length == 0 && ex is not CheckFailure
+            Console.Error.WriteLine((args.Length == 0 || args is ["--mock"]) && ex is not CheckFailure
                 ? $"Check failed in {ex.TargetSite?.Name} ({ex.GetType().Name})."
                 : ex.Message);
             return 1;
@@ -26,10 +26,14 @@ class TestProgram
         if (args is ["--list-outputs"]) { Live.ListOutputs(); return; }
         if (args is ["--live-profile", var playback, var calls]) { Live.Profiles(playback, calls); return; }
         if (args is ["--test-packages"]) { RuntimeIsolation.Run(); return; }
-        if (args.Length != 0) throw new ArgumentException("Expected no arguments, --test-packages, --list-outputs, --live-profile <output A> <output B>, or --live <output A> <output B> <original default>.");
-        _ = new WindowsAudio().Read();
-        WindowsAudio.CheckPolicyInterface();
-        Console.WriteLine("Windows audio read and policy interface OK");
+        if (args.Length == 0)
+        {
+            _ = new WindowsAudio().Read();
+            WindowsAudio.CheckPolicyInterface();
+            Console.WriteLine("Windows audio read and policy interface OK");
+        }
+        else if (args is not ["--mock"])
+            throw new ArgumentException("Expected no arguments, --mock, --test-packages, --list-outputs, --live-profile <output A> <output B>, or --live <output A> <output B> <original default>.");
         Checks.LiveTargets();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Theme.Init();
         Visual.Run();
@@ -41,6 +45,10 @@ class TestProgram
         Checks.ProfileAudio();
         Checks.ProfileSettings(path);
         Checks.ProfileUI(path);
+        Checks.RouteHistoryTests();
+        Checks.CaptureTests();
+        Checks.ReorderTests();
+        Checks.SwitchControls(path);
         Console.WriteLine("All checks passed");
         app.Shutdown();
     }

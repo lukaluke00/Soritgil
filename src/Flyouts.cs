@@ -95,12 +95,12 @@ internal sealed class Flyout : Window
         line.Children.Add(title); line.Children.Add(content);
         Body.Children.Add(line);
     }
-    internal static Flyout Hover(Preferences p, Snapshot state)
+    internal static Flyout Hover(Preferences p, Snapshot state, string? lastError = null)
     {
         var w = new Flyout(365);
-        w.SetHover(p, state); return w;
+        w.SetHover(p, state, lastError); return w;
     }
-    internal void SetHover(Preferences p, Snapshot state)
+    internal void SetHover(Preferences p, Snapshot state, string? lastError = null)
     {
         Body.Children.Clear();
         var active = state.Find(state.Console);
@@ -113,6 +113,13 @@ internal sealed class Flyout : Window
         Detail(T("Calls"), state.Find(state.Calls) is { } call ? p.Display(call) : T("None"));
         var next = state.Find(p.Next(state));
         Detail(T("Next"), next == null ? T("None") : p.Display(next));
+        if (lastError != null)
+        {
+            Divide();
+            var error = Text(T("LastFailure", lastError), "Danger", 12);
+            error.TextWrapping = TextWrapping.Wrap;
+            Body.Children.Add(error);
+        }
         Divide();
         var tail = new DockPanel();
         Right(tail, Text(T("Cycle") + "  " + p.Cycle, "Tone", 12, true));
@@ -127,14 +134,32 @@ internal sealed class Flyout : Window
         var title = Text(name, "Ink", 14, true); title.TextWrapping = TextWrapping.Wrap;
         row.Children.Add(title); w.Body.Children.Add(row); return w;
     }
+    internal static Flyout RouteAlert(Preferences p, Snapshot state, string? title = null)
+    {
+        var current = state.Find(state.Console);
+        string Name(string? id) => state.Find(id) is { } item ? p.Display(item) : T("None");
+        string glyph = current == null ? "\uE767" : Glyph(current);
+        if (state.Console == state.Media && state.Media == state.Calls)
+        {
+            var label = current == null ? T("NoDevice") : Name(state.Console);
+            return Alert(title == null ? label : $"{title} · {label}", glyph);
+        }
+        var popup = Alert(title ?? T("Routed"), glyph);
+        popup.Divide();
+        popup.Detail(T("ProfilePlayback"), Name(state.Console));
+        if (state.Media != state.Console) popup.Detail(T("Media"), Name(state.Media));
+        popup.Detail(T("Calls"), Name(state.Calls));
+        return popup;
+    }
     internal static Flyout Menu(Preferences p, Snapshot state, Action<string?> change, Action settings, Action exit,
-        Action<AudioProfile> applyProfile)
+        Action<AudioProfile> applyProfile, Action? undo = null, string? undoReason = null)
     {
         var w = new Flyout(378, false);
         void Add(string label, string glyph, string? key, Action clicked, bool current = false, bool enabled = true, string? tooltip = null)
         {
             var button = Button("", () => { w.Close(); clicked(); }, "Flat");
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.ToolTip = tooltip;
+            ToolTipService.SetShowOnDisabled(button, true);
             System.Windows.Automation.AutomationProperties.SetName(button, label);
             button.IsEnabled = enabled; button.Padding = new Thickness(10, p.Compact ? 5 : 10, 10, p.Compact ? 5 : 10);
             var panel = new DockPanel();
@@ -149,6 +174,8 @@ internal sealed class Flyout : Window
             Add(p.Display(d ?? s.Device) + (d == null ? $" ({T("Offline")})" : ""), Glyph(s.Device), s.Hotkey.ToString(), () => change(s.Device.Id), state.Console == s.Device.Id, d != null, d?.Name ?? s.Device.Name);
         }
         Add(T("NextAction"), "\uE8EE", p.Cycle.ToString(), () => change(null), false, p.Next(state) != null);
+        Add(T("Undo"), "\uE7A7", p.UndoShortcut?.ToString(), () => undo?.Invoke(),
+            enabled: undo != null && undoReason == null, tooltip: undo == null ? T("UndoEmpty") : undoReason);
         if (p.Profiles.Count > 0)
         {
             w.Divide();

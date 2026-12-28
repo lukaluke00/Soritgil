@@ -84,6 +84,9 @@ internal sealed class DeviceDialog : Editor
 
 internal sealed class ShortcutDialog : Editor
 {
+    internal const int UndoTarget = -3;
+    internal readonly CheckBox Assign = new() { Content = T("ProfileShortcut"), Margin = new(0, 0, 0, 10) };
+    private readonly StackPanel controls = new() { Orientation = Orientation.Horizontal };
     private readonly Dictionary<ModifierKeys, CheckBox> boxes = [];
     internal readonly ComboBox KeyList = new() { MinWidth = 0, Width = 104, MinHeight = 32 };
     private readonly int index;
@@ -94,12 +97,18 @@ internal sealed class ShortcutDialog : Editor
         initial = prefs; index = target; SizeToContent = SizeToContent.Height;
         var root = new StackPanel();
         Body.Children.Add(root);
-        string name = target switch { -2 => T("AllShortcuts"), -1 => T("NextAction"), _ => prefs.Display(prefs.Slots[target].Device) };
+        string name = target switch { UndoTarget => T("Undo"), -2 => T("AllShortcuts"), -1 => T("NextAction"), _ => prefs.Display(prefs.Slots[target].Device) };
         root.Children.Add(Text(name, "Ink", 16, true));
         var instruction = Text(target == -2 ? T("ChangeMods") : T("KeysHint"), "Sub");
         instruction.Margin = new(0, 5, 0, 12); root.Children.Add(instruction);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        var current = target < 0 ? prefs.Cycle : prefs.Slots[target].Hotkey;
+        if (target == UndoTarget)
+        {
+            Assign.IsChecked = prefs.UndoShortcut.HasValue;
+            Assign.Click += (_, _) => Check();
+            root.Children.Add(Assign);
+        }
+        var current = target == UndoTarget ? prefs.UndoShortcut ?? new Shortcut(prefs.Common, Key.Z)
+            : target < 0 ? prefs.Cycle : prefs.Slots[target].Hotkey;
         foreach (var mod in Shortcut.Modifiers)
         {
             var box = new CheckBox
@@ -135,16 +144,26 @@ internal sealed class ShortcutDialog : Editor
     }
     public void Capture(Shortcut key)
     {
+        if (index == UndoTarget) Assign.IsChecked = true;
         foreach (var (m, b) in boxes) b.IsChecked = key.Mods.HasFlag(m);
         if (index != -2) KeyList.SelectedIndex = Array.IndexOf(Shortcut.Keys, key.Key);
         Check();
     }
     private void Check()
     {
+        if (index == UndoTarget && Assign.IsChecked != true)
+        {
+            controls.IsEnabled = false;
+            sample.Text = T("NoShortcut");
+            Validate(() => initial with { UndoShortcut = null }, T("UndoTrayHint"));
+            return;
+        }
+        controls.IsEnabled = true;
         var mods = boxes.Where(pair => pair.Value.IsChecked == true).Aggregate(ModifierKeys.None, (m, p) => m | p.Key);
         var value = new Shortcut(mods, Shortcut.Keys[Math.Max(0, KeyList.SelectedIndex)]);
         sample.Text = index == -2 ? string.Join(" + ", Shortcut.Modifiers.Where(m => mods.HasFlag(m)).Select(Shortcut.ModName).Append(T("ExistingKeys"))) : value.ToString();
-        Validate(() => initial.ChangeShortcut(index, value), mods.HasFlag(ModifierKeys.Windows) ? T("WindowsKey") :
+        Validate(() => index == UndoTarget ? initial with { UndoShortcut = value } : initial.ChangeShortcut(index, value),
+            mods.HasFlag(ModifierKeys.Windows) ? T("WindowsKey") :
             index == -2 ? T("ChangedCount", initial.Slots.Count + 1) : T("KeyCheck"));
     }
 }

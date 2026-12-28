@@ -1,15 +1,25 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Soritgil;
 
 internal enum Role { Console, Multimedia, Communications }
+internal readonly record struct OutputRoute(string? Console, string? Media, string? Calls)
+{
+    public string? this[Role role] => role switch { Role.Console => Console, Role.Multimedia => Media, _ => Calls };
+    public bool Complete => !string.IsNullOrWhiteSpace(Console) && !string.IsNullOrWhiteSpace(Media) && !string.IsNullOrWhiteSpace(Calls);
+    public bool Connected(Snapshot state) =>
+        (Console == null || state.Find(Console) != null) && (Media == null || state.Find(Media) != null) &&
+        (Calls == null || state.Find(Calls) != null);
+}
+
 internal sealed record Snapshot(Output[] Devices, string? Console, string? Media, string? Calls)
 {
     public Output? Find(string? id) => Array.Find(Devices, d => d.Id == id);
-    public string? this[Role role] => role switch { Role.Console => Console, Role.Multimedia => Media, _ => Calls };
+    public OutputRoute Route => new(Console, Media, Calls);
+    public string? this[Role role] => Route[role];
     public static readonly Snapshot Empty = new([], null, null, null);
-    public bool Same(Snapshot other) => Console == other.Console && Media == other.Media && Calls == other.Calls && Devices.SequenceEqual(other.Devices);
+    public bool Same(Snapshot other) => Route == other.Route && Devices.SequenceEqual(other.Devices);
 }
 internal interface IAudio
 {
@@ -20,40 +30,40 @@ internal interface IAudio
 internal static class Switcher
 {
     public static Snapshot Change(IAudio audio, Snapshot before, string id, bool linkCalls) =>
-        Route(audio, before, id, linkCalls ? id : before.Calls);
+        Route(audio, before, new(id, id, linkCalls ? id : before.Calls));
 
     public static Snapshot ApplyProfile(IAudio audio, Snapshot before, AudioProfile profile) =>
-        Route(audio, before, profile.Playback.Id, profile.Calls?.Id ?? before.Calls);
+        Route(audio, before, new(profile.Playback.Id, profile.Playback.Id, profile.Calls?.Id ?? before.Calls));
 
-    private static Snapshot Route(IAudio audio, Snapshot before, string playback, string? calls)
+    // Undo can restore separate console and multimedia defaults. Normal switches use one output for both.
+    internal static Snapshot Route(IAudio audio, Snapshot before, OutputRoute target)
     {
-        bool Connected(Snapshot state) => state.Find(playback) != null && (calls == null || state.Find(calls) != null);
-        if (!Connected(before)) throw new InvalidOperationException(T("NotConnected"));
+        if (!target.Connected(before)) throw new InvalidOperationException(T("NotConnected"));
         var roles = Enum.GetValues<Role>();
-        string? Desired(Role r) => r == Role.Communications ? calls : playback;
-        bool Correct(Snapshot state) => Connected(state) && roles.All(r => Desired(r) == null || state[r] == Desired(r));
+        bool Correct(Snapshot state) => roles.All(r => target[r] == null || state[r] == target[r]);
         if (Correct(before)) return before;
+        var state = before;
+        Exception? error = null;
         try
         {
-            var state = before;
             // Some Windows configurations couple the general and communications roles.
             foreach (var role in roles)
             {
-                if (Desired(role) is not { } desired || state[role] == desired) continue;
+                if (target[role] is not { } desired || state[role] == desired) continue;
                 audio.Set(role, desired);
                 state = audio.Read();
-                if (!Connected(state)) throw new InvalidOperationException(T("LostDevice"));
+                if (!target.Connected(state)) break;
             }
-            for (int n = 0; n < 5 && !Correct(state); n++) { Thread.Sleep(35); state = audio.Read(); }
-            if (!Correct(state)) throw new InvalidOperationException(T("VerifyFailed"));
-            return state;
+            for (int n = 0; n < 5 && target.Connected(state) && !Correct(state); n++) { Thread.Sleep(35); state = audio.Read(); }
+            if (target.Connected(state) && Correct(state)) return state;
         }
-        catch (Exception ex)
-        {
-            bool restored = false;
-            try { Restore(audio, before); restored = true; } catch { /* report the partial failure below */ }
-            throw new InvalidOperationException(restored ? T("FailedRestored") : T("Failed"), ex);
-        }
+        catch (Exception ex) { error = ex; }
+
+        // Keep system exception details out of user-facing messages.
+        string cause = error != null ? "WindowsSwitchFailed" : target.Connected(state) ? "VerifyFailed" : "LostDevice";
+        bool restored = false;
+        try { Restore(audio, before); restored = true; } catch { /* report the partial failure below */ }
+        throw new InvalidOperationException(T(cause) + " " + T(restored ? "FailedRestored" : "Failed"), error);
     }
     public static void Restore(IAudio audio, Snapshot before)
     {
@@ -67,7 +77,8 @@ internal static class Switcher
             catch { /* attempt remaining roles even when one disappeared */ }
         }
         var final = audio.Read();
-        if (Enum.GetValues<Role>().Any(r => before[r] != final[r])) throw new InvalidOperationException(T("RestoreFailed"));
+        for (int n = 0; n < 5 && before.Route != final.Route; n++) { Thread.Sleep(35); final = audio.Read(); }
+        if (before.Route != final.Route || !before.Route.Connected(final)) throw new InvalidOperationException(T("RestoreFailed"));
     }
 }
 
