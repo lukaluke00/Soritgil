@@ -43,6 +43,7 @@ class TestProgram
         Checks.Logic(path); Checks.Registration(); Checks.ControllerTest(path);
         Checks.LanguageAliasesAndSignIn(path);
         Checks.LegacySettings(path);
+        Checks.RecoveryTests(path);
         Checks.ProfileAudio();
         Checks.ProfileSettings(path);
         Checks.ProfileUI(path);
@@ -52,6 +53,8 @@ class TestProgram
         Checks.SwitchControls(path);
         Checks.VolumeEditorTests();
         Checks.ProfileVolumeTests(path);
+        Checks.StartupUiTests();
+        Checks.StartupIntegrationTests(path);
         Console.WriteLine("All checks passed");
         app.Shutdown();
     }

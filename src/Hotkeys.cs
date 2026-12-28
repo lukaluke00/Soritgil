@@ -10,6 +10,8 @@ internal sealed class Hotkeys : IDisposable
     private readonly HwndSource source;
     private readonly Dictionary<Shortcut, int> ids = [];
     private Dictionary<Shortcut, HotkeyTarget> actions = [];
+    private readonly Dictionary<Shortcut, int> unavailable = [];
+    internal IReadOnlyDictionary<Shortcut, int> Unavailable => unavailable;
     public event Action<HotkeyTarget>? Triggered;
     public Func<Shortcut, bool>? Intercept { get; set; }
     internal IntPtr Handle => source.Handle;
@@ -31,6 +33,29 @@ internal sealed class Hotkeys : IDisposable
         }
         return IntPtr.Zero;
     }
+    private int? Acquire(Shortcut key)
+    {
+        if (ids.ContainsKey(key)) return null;
+        do { if (++counter > 0xbfff) counter = 500; } while (ids.ContainsValue(counter));
+        if (!RegisterHotKey(source.Handle, counter, (uint)key.Mods | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(key.Key)))
+            return Marshal.GetLastWin32Error();
+        ids.Add(key, counter);
+        return null;
+    }
+
+    // Starting and retrying use the saved configuration. A busy key must not
+    // prevent the other actions from working or require a settings write.
+    internal void RegisterAvailable(Preferences saved)
+    {
+        var desired = saved.Bindings();
+        unavailable.Clear();
+        foreach (var (key, target) in desired)
+        {
+            if (Acquire(key) is { } error) unavailable[key] = error;
+            else actions[key] = target;
+        }
+    }
+
     public void Install(Preferences prefs, Action? persist = null)
     {
         var desired = prefs.Bindings();
@@ -40,10 +65,8 @@ internal sealed class Hotkeys : IDisposable
             foreach (var key in desired.Keys)
             {
                 if (ids.ContainsKey(key)) continue;
-                do { if (++counter > 0xbfff) counter = 500; } while (ids.ContainsValue(counter));
-                if (!RegisterHotKey(source.Handle, counter, (uint)key.Mods | 0x4000, (uint)KeyInterop.VirtualKeyFromKey(key.Key)))
-                    throw new InvalidOperationException(T("RegisterError", key, Marshal.GetLastWin32Error()));
-                ids.Add(key, counter);
+                if (Acquire(key) is { } error)
+                    throw new InvalidOperationException(T("RegisterError", key, error));
                 acquired.Add(key);
             }
             persist?.Invoke();
@@ -55,6 +78,7 @@ internal sealed class Hotkeys : IDisposable
         }
         foreach (var key in ids.Keys.Except(desired.Keys).ToArray()) Remove(key);
         actions = desired;
+        unavailable.Clear();
     }
     private void Remove(Shortcut key) { UnregisterHotKey(source.Handle, ids[key]); ids.Remove(key); }
     public void Dispose()

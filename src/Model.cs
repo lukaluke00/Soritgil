@@ -4,7 +4,6 @@ global using System.IO;
 global using System.Linq;
 global using System.Windows;
 global using System.Windows.Input;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Soritgil;
@@ -202,30 +201,4 @@ internal sealed record Preferences
     }
     public string? Next(Snapshot state) =>
         OutputOrder.Next(Slots.Select(s => s.Device.Id), state.Console, state.Devices);
-}
-
-internal sealed class SettingsStore(string path)
-{
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
-    public static readonly string DefaultFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soritgil", "settings.json");
-    public Preferences? Load()
-    {
-        if (!File.Exists(path)) return null;
-        var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path), Options) ?? throw new InvalidDataException();
-        prefs.Bindings();
-        return prefs;
-    }
-    public void Save(Preferences prefs)
-    {
-        prefs.Bindings();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temp, JsonSerializer.Serialize(prefs, Options));
-            if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-            else File.Move(temp, path);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
-    }
 }

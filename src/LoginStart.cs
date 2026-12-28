@@ -51,6 +51,16 @@ internal sealed class LoginStart(string executable, string subkey)
         }
     }
 
+    internal LoginState DisableCurrent(LoginState opened)
+    {
+        if (opened.Status != LoginStatus.On || Read() != opened)
+            throw new InvalidOperationException(T("LoginChanged"));
+        Write(null);
+        var current = Read();
+        if (current.Status != LoginStatus.Off) throw new InvalidOperationException(T("LoginChanged"));
+        return current;
+    }
+
     internal void Save(LoginState opened, bool enabled, Action saveSettings)
     {
         if (!opened.Editable || (enabled == opened.Enabled && opened.Status != LoginStatus.Moved))

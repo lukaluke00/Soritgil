@@ -10,14 +10,15 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Soritgil.Show.8a53ef3d");
-        using var instance = new Mutex(true, @"Local\Soritgil.Instance.8a53ef3d", out var first);
+        string suffix = args.Contains("--package-check") ? ".PackageCheck" : "";
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Soritgil.Show.8a53ef3d" + suffix);
+        using var instance = new Mutex(true, @"Local\Soritgil.Instance.8a53ef3d" + suffix, out var first);
         if (!first) { if (!args.Contains("--startup")) show.Set(); return; }
         try
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Theme.Init();
-            using var controller = new Controller(new WindowsAudio(), new SettingsStore(SettingsStore.DefaultFile),
+            using var controller = PackageCheck.Open(args) ?? new Controller(new WindowsAudio(), new SettingsStore(SettingsStore.DefaultFile),
                 LoginStart.ForCurrentUser(), new WindowsEndpointVolume());
             var handle = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.InvokeAsync(controller.Settings), null, -1, false);
             try
@@ -27,7 +28,11 @@ internal static class Program
             }
             finally { handle.Unregister(null); }
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, T("App"), MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex)
+        {
+            if (suffix.Length != 0) Environment.ExitCode = 1;
+            else MessageBox.Show(ex.Message, T("App"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }
 
@@ -40,6 +45,7 @@ internal sealed class Controller : IDisposable
     private readonly TrayIcon tray = new();
     private readonly RouteHistory history;
     private Preferences? saved;
+    private SettingsInspection? recovery;
     private string? lastRouteError;
     internal MainWindow? Main { get; private set; }
     internal Flyout? Menu, Hover, Toast;
@@ -66,12 +72,13 @@ internal sealed class Controller : IDisposable
         tray.Open += point =>
         {
             if (Main?.InDialog == true) return;
+            if (recovery != null) { Settings(); return; }
             // The settings window has its own tray preview. Only saved profiles go live.
             ShowMenu(point, saved ?? Active with { Profiles = [] }, Read());
         };
         tray.Hover += ShowHover;
         tray.Leave += HideHover;
-        tray.Refresh += () => Hover?.SetHover(Active, Read(), lastRouteError);
+        tray.Refresh += () => Hover?.SetHover(Active, Read(), lastRouteError, keys.Unavailable);
         SystemEvents.UserPreferenceChanged += SystemChanged;
     }
     private Snapshot Read()
@@ -86,18 +93,14 @@ internal sealed class Controller : IDisposable
     }
     internal void Start()
     {
-        string? error = null;
-        try { saved = store.Load(); }
-        catch { error = T("LoadFailed"); }
+        var inspected = store.Inspect();
+        saved = inspected.Current;
+        recovery = inspected.Status is SettingsStatus.Damaged or SettingsStatus.Unavailable ? inspected : null;
         Translate(Active.Language);
         tray.UpdateTip();
         Theme.Apply(Active);
-        if (saved != null)
-        {
-            try { keys.Install(saved); }
-            catch (Exception ex) { error = ex.Message; }
-        }
-        if (saved == null || error != null) { Settings(); if (error != null) Main?.Inform(error, true); }
+        if (saved != null) keys.RegisterAvailable(saved);
+        if (saved == null || keys.Unavailable.Count != 0) Settings();
     }
     private void SystemChanged(object sender, UserPreferenceChangedEventArgs e)
     {
@@ -115,13 +118,28 @@ internal sealed class Controller : IDisposable
         }
         var state = Read();
         var loginState = login.Read();
-        var main = new MainWindow(audio, saved ?? Preferences.Suggest(state), state, saved == null, loginState, history);
+        var initial = saved ?? Preferences.Suggest(state);
+        if (recovery?.Backup is { } backup) initial = initial with { Language = backup.Language };
+        var main = new MainWindow(audio, initial, state, saved == null, loginState, history);
         Main = main;
+        if (recovery != null)
+        {
+            main.OfferRecovery(recovery, () => recovery = null, () =>
+            {
+                Main = null;
+                main.Close();
+                Start();
+            });
+        }
+        if (saved != null && keys.Unavailable.Count != 0)
+            main.ShowUnavailable(keys.Unavailable, () => keys.RegisterAvailable(saved));
+        main.OnDisableLoginOnly = () => loginState = login.DisableCurrent(loginState);
         main.OnSwitch = Switch;
         main.OnProfile = ApplyProfile;
         main.OnUndo = Undo;
         main.OnSave = p =>
         {
+            if (recovery != null) throw new InvalidOperationException(T("LoadFailed"));
             keys.Install(p, () => login.Save(loginState, main.Login.IsChecked == true, () =>
             {
                 try { store.Save(p); }
@@ -136,9 +154,10 @@ internal sealed class Controller : IDisposable
             Alert(p, () => Flyout.Alert(T("Saved"), "\uE73E"), 1600);
         };
         main.OnPreview = (p, s) => Alert(p, () => Flyout.RouteAlert(p, s, T("PreviewAlert")));
-        main.OnTray = (p, s) => ShowMenu(Cursor.Position, p, s);
+        main.OnTray = (p, s) => ShowMenu(Cursor.Position, p, s, draft: true);
         main.Closed += (_, _) =>
         {
+            if (Main != main) return;
             Main = null;
             if (closing) return;
             if (saved == null) { Exit(); return; }
@@ -190,7 +209,7 @@ internal sealed class Controller : IDisposable
             if (actual != Snapshot.Empty)
             {
                 Main?.UpdateState(actual);
-                Hover?.SetHover(Active, actual, error);
+                Hover?.SetHover(Active, actual, error, keys.Unavailable);
             }
             Main?.Inform(error, true);
             Alert(p, () => Flyout.Alert(error, "\uE7BA", true), Math.Max(3500, p.NotificationMs));
@@ -203,22 +222,22 @@ internal sealed class Controller : IDisposable
         Main?.UpdateState(after);
         var name = after.Find(after.Console) is { } current ? p.Display(current) : T("None");
         Main?.Inform((title ?? T("Current")) + " · " + name);
-        Hover?.SetHover(Active, after);
+        Hover?.SetHover(Active, after, unavailable: keys.Unavailable);
         Alert(p, () => Flyout.RouteAlert(p, after, title));
     }
     private void HideHover() { Hover?.Close(); Hover = null; }
     internal void ShowHover(Point anchor)
     {
-        if (closing || Menu != null || Hover != null) return;
-        Hover = Flyout.Hover(Active, Read(), lastRouteError); Hover.Place(anchor);
+        if (closing || Menu != null || Hover != null || recovery != null) return;
+        Hover = Flyout.Hover(Active, Read(), lastRouteError, keys.Unavailable); Hover.Place(anchor);
     }
-    internal void ShowMenu(Point anchor, Preferences p, Snapshot state)
+    internal void ShowMenu(Point anchor, Preferences p, Snapshot state, bool draft = false)
     {
         HideHover();
         if (Menu != null) { Menu.Close(); return; }
         var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
             () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state),
-            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state));
+            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state), draft, keys.Unavailable);
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }
     private void Exit()

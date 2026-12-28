@@ -1,5 +1,6 @@
 ﻿using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Automation;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
@@ -95,12 +96,14 @@ internal sealed class Flyout : Window
         line.Children.Add(title); line.Children.Add(content);
         Body.Children.Add(line);
     }
-    internal static Flyout Hover(Preferences p, Snapshot state, string? lastError = null)
+    internal static Flyout Hover(Preferences p, Snapshot state, string? lastError = null,
+        IReadOnlyDictionary<Shortcut, int>? unavailable = null)
     {
         var w = new Flyout(365);
-        w.SetHover(p, state, lastError); return w;
+        w.SetHover(p, state, lastError, unavailable); return w;
     }
-    internal void SetHover(Preferences p, Snapshot state, string? lastError = null)
+    internal void SetHover(Preferences p, Snapshot state, string? lastError = null,
+        IReadOnlyDictionary<Shortcut, int>? unavailable = null)
     {
         Body.Children.Clear();
         var active = state.Find(state.Console);
@@ -122,7 +125,9 @@ internal sealed class Flyout : Window
         }
         Divide();
         var tail = new DockPanel();
-        Right(tail, Text(T("Cycle") + "  " + p.Cycle, "Tone", 12, true));
+        bool activeKey = unavailable?.ContainsKey(p.Cycle) != true;
+        Right(tail, Text(T("Cycle") + "  " + (activeKey ? p.Cycle.ToString() : T("KeyInactive")),
+            activeKey ? "Tone" : "Danger", 12, true));
         tail.Children.Add(Text(T("TrayClick"), "Sub", 12));
         Body.Children.Add(tail);
     }
@@ -153,19 +158,39 @@ internal sealed class Flyout : Window
     }
     internal static Flyout Menu(Preferences p, Snapshot state, Action<string?> change, Action settings, Action exit,
         Action<AudioProfile> applyProfile, Action? undo = null, string? undoReason = null,
-        string? preview = null, bool volumeOnly = false, EndpointLevel? profileLevel = null)
+        string? preview = null, bool volumeOnly = false, EndpointLevel? profileLevel = null,
+        bool draft = false, IReadOnlyDictionary<Shortcut, int>? unavailable = null)
     {
         var w = new Flyout(378, false);
-        void Add(string label, string glyph, string? key, Action clicked, bool current = false, bool enabled = true, string? tooltip = null,
+        void NoticeLine(string text, string id)
+        {
+            var info = Text(text, id == "DraftMenu" ? "Tone" : "Sub", 12);
+            info.Margin = new Thickness(10, 3, 10, 6);
+            info.TextWrapping = TextWrapping.Wrap;
+            info.Focusable = true;
+            AutomationProperties.SetAutomationId(info, id);
+            AutomationProperties.SetName(info, text);
+            w.Body.Children.Add(info);
+        }
+        if (draft) { NoticeLine(T("DraftMenu"), "DraftMenu"); w.Divide(); }
+        void Add(string label, string glyph, Shortcut? key, Action clicked, bool current = false, bool enabled = true, string? tooltip = null,
             string? detail = null)
         {
             var button = Button("", () => { w.Close(); clicked(); }, "Flat");
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.ToolTip = tooltip;
             ToolTipService.SetShowOnDisabled(button, true);
-            System.Windows.Automation.AutomationProperties.SetName(button, label);
+            AutomationProperties.SetName(button, label);
             button.IsEnabled = enabled; button.Padding = new Thickness(10, p.Compact ? 5 : 10, 10, p.Compact ? 5 : 10);
             var panel = new DockPanel();
-            if (key != null) { var t = Text(key, "Sub", 12); t.Margin = new(8, 0, 0, 0); Right(panel, t); }
+            string? keyError = null;
+            if (key is { } shortcut)
+            {
+                if (unavailable != null && unavailable.TryGetValue(shortcut, out int error))
+                    keyError = T("RegisterError", shortcut, error);
+                var t = Text(keyError == null ? shortcut.ToString() : T("KeyInactive"), keyError == null ? "Sub" : "Danger", 12);
+                t.Margin = new(8, 0, 0, 0);
+                Right(panel, t);
+            }
             var symbol = Theme.Icon(current ? "\uE73E" : glyph, current ? "Tone" : "Sub", 16); symbol.Margin = new(0, 0, 12, 0); panel.Children.Add(symbol);
             var heading = Text(label, current ? "Tone" : "Ink", p.Compact ? 13 : 14, current);
             panel.Children.Add(heading);
@@ -179,19 +204,22 @@ internal sealed class Flyout : Window
                 description.TextWrapping = TextWrapping.Wrap;
                 lines.Children.Add(description);
                 button.Content = lines;
-                System.Windows.Automation.AutomationProperties.SetHelpText(button, detail);
             }
+            if (keyError != null) button.ToolTip = string.Join("\n", new[] { tooltip, keyError }.OfType<string>());
+            if (detail != null || keyError != null)
+                AutomationProperties.SetHelpText(button, string.Join("\n", new[] { detail, keyError }.OfType<string>()));
             w.Body.Children.Add(button);
         }
         foreach (var s in p.Slots)
         {
             var d = state.Find(s.Device.Id);
-            Add(p.Display(d ?? s.Device) + (d == null ? $" ({T("Offline")})" : ""), Glyph(s.Device), s.Hotkey.ToString(), () => change(s.Device.Id), state.Console == s.Device.Id, d != null, d?.Name ?? s.Device.Name);
+            Add(p.Display(d ?? s.Device) + (d == null ? $" ({T("Offline")})" : ""), Glyph(s.Device), s.Hotkey, () => change(s.Device.Id), state.Console == s.Device.Id, d != null, d?.Name ?? s.Device.Name);
         }
-        Add(T("NextAction"), "\uE8EE", p.Cycle.ToString(), () => change(null), false, p.Next(state) != null);
-        Add(T(volumeOnly ? "UndoVolume" : "Undo"), "\uE7A7", p.UndoShortcut?.ToString(), () => undo?.Invoke(),
-            enabled: undo != null && undoReason == null, tooltip: undo == null ? T("UndoEmpty") : undoReason ?? preview,
-            detail: undoReason == null ? preview : null);
+        Add(T("NextAction"), "\uE8EE", p.Cycle, () => change(null), false, p.Next(state) != null);
+        var reason = undo == null ? T("UndoEmpty") : undoReason;
+        Add(T(volumeOnly ? "UndoVolume" : "Undo"), "\uE7A7", p.UndoShortcut, () => undo?.Invoke(),
+            enabled: reason == null, tooltip: reason ?? preview, detail: reason == null ? preview : null);
+        if (reason != null) NoticeLine(reason, "UndoReason");
         if (p.Profiles.Count > 0)
         {
             w.Divide();
@@ -202,7 +230,7 @@ internal sealed class Flyout : Window
             {
                 bool available = profile.Available(state);
                 string label = available ? profile.Name : $"{profile.Name} ({T("Offline")})";
-                Add(label, "\uE9D2", profile.Hotkey?.ToString(), () => applyProfile(profile),
+                Add(label, "\uE9D2", profile.Hotkey, () => applyProfile(profile),
                     available && profile.Matches(state) && profile.VolumeMatches(profileLevel), available,
                     p.Summary(profile, state), profile.VolumeLabel);
             }

@@ -13,27 +13,29 @@ Switch Windows 11 audio outputs from the tray or with a keyboard shortcut. Play 
 
 **Author** &nbsp; H.K. KIM · [@lukaluke00](https://github.com/lukaluke00)
 
-**[Download v0.6.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.6.0)** · Windows 11 x64 · C# · .NET 10 · WPF
+**[Download v0.7.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.7.0)** · Windows 11 x64 · C# · .NET 10 · WPF
 
 ## How switching works
 
 - [Output selection](core/Outputs.cs) runs independently of the WPF interface. Cycling skips disconnected favorites and keeps their place in the list.
 - [Windows audio routing](src/Audio.cs) reads the current console, multimedia and communications outputs through Core Audio. It rechecks the state after each change because Windows can change two roles together. If the result still differs from the profile, Soritgil tries to restore the previous outputs. The undocumented `IPolicyConfig` interface used to switch defaults may change with Windows updates.
-- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.6.0 passed 333 checks with simulated audio devices. All 14 generated UI previews matched the reference images. [Hardware checks](#optional-hardware-checks) run separately.
+- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.7.0 passed 429 checks with simulated audio devices. All 14 generated UI previews matched the reference images. [Hardware checks](#optional-hardware-checks) run separately.
 
 ## Get started
 
-**Terms for the executable.** For v0.6.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
+**Terms for the executable.** For v0.7.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
 
 **Source code.** You may view the code as a portfolio sample. For public repositories, the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) allow viewing and forking on GitHub. Beyond the rights granted by those terms and applicable law, using the source, modifying the program or distributing modified versions requires prior written permission under section 2. No additional open-source license is granted.
 
 **Running the packaged app**
 
-1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.6.0/Soritgil-0.6.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.6.0/Soritgil-0.6.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.6.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
+1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
 2. Select **Choose devices** and check up to nine outputs in the order you want to cycle through them. Give each one a short **Alias** if the Windows names look alike.
 3. Select **Save to tray**. This enables your shortcuts and leaves your current output in place. Clicking a device name switches immediately.
 
 **Hover** over the tray icon to see the current output, calls, next output and cycle shortcut. **Left- or right-click** to pick an output or saved profile, open settings or exit. If the icon is hidden, open the taskbar overflow. Launching Soritgil again opens settings.
+
+**Tray menu** in settings previews your unsaved edits. Selecting a device or profile there applies its output and volume changes immediately. **Cancel** leaves those changes in effect.
 
 ### Restore previous outputs
 
@@ -43,7 +45,7 @@ Choose **Restore previous outputs** to undo the last actual change once. If a pr
 
 If you adjust volume or mute after applying a profile, restore preserves those changes. Restoring outputs requires all three Windows output roles to have assigned devices before and after the switch. If Windows or another app changed the defaults, or a required device is disconnected, Soritgil leaves the current outputs in place.
 
-If Soritgil cannot read the device volume for a restore, it leaves the outputs and volume alone. You can retry before exiting the app once the volume is readable again and the same devices are connected.
+When restore is unavailable, settings and the tray menu explain why. In settings, press Tab to focus the explanation. If Soritgil cannot read the device volume, it leaves the outputs and volume alone. Retry before exiting the app once it can read the volume on the same device again.
 
 To assign an optional shortcut, select **No shortcut** next to **Restore previous outputs** in settings, enable **Assign a shortcut**, choose a combination and save.
 
@@ -84,7 +86,9 @@ In settings, drag a row by its handle or use the up and down buttons within each
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>0</kbd> | Cycle through connected favorites |
 | Unassigned | Restore previous outputs or volume |
 
-Click a shortcut to rebind it. **Edit modifiers** changes only the device and cycle shortcuts. Restore and profile shortcuts are independent. To change a profile shortcut, select **Edit**. Use one or more of Ctrl, Alt, Shift and Win with a number, numpad key, letter, F1–F11 or Space. If Windows or another app already uses a combination, choose a different one and save again.
+Click a shortcut to rebind it. **Edit modifiers** changes only the device and cycle shortcuts. Restore and profile shortcuts are independent. To change a profile shortcut, select **Edit**. Use one or more of Ctrl, Alt, Shift and Win with a number, numpad key, letter, F1–F11 or Space.
+
+If a shortcut is in use at startup, Soritgil opens settings and lists **Unavailable shortcuts**. The tray menu marks those shortcuts as **Inactive**. Other shortcuts work immediately. Free the combination in the other app, then select **Retry shortcuts** to try the saved combinations again. If the conflict persists, choose a different shortcut and save.
 
 ## Make it yours
 
@@ -99,20 +103,23 @@ Click a shortcut to rebind it. **Edit modifiers** changes only the device and cy
 - **[Switch notifications](docs/alert-en.png)** show the playback and communications outputs that Windows confirmed. If all roles use the same device, it appears once. If a switch fails, the message explains why and reports the outcome of any recovery attempt.
 - **Notification settings** let you preview the bottom-center or bottom-right position and choose 1.1, 2.5 (default) or 5 seconds. Error messages stay visible for at least 3.5 seconds. With notifications off, you can still check the last switch error on the [hover card](docs/hover-en.png) and use the [tray menu](docs/menu-en.png).
 - **Language** follows Windows, using Korean for a Korean UI and English otherwise. Select either language manually to preview it. Save to keep it or cancel to revert.
-- At the bottom of settings, turn on **Start at sign-in** and select **Save to tray** to launch in the tray at your next Windows sign-in. This option is off by default.
+- Select **Startup** at the top of settings or focus it with Tab and press Enter to jump to **Start at sign-in**. It’s off by default. Changing the switch shows both the current and pending states. Select **Save to tray** to apply the change at your next sign-in.
+- If this copy of Soritgil is registered to start at sign-in, **Turn off startup now** removes its entry immediately, even if a shortcut is in use. This leaves other edits unsaved. **Cancel** keeps startup off.
 
 <details>
 <summary>Disconnected devices, local settings, updates and removal</summary>
 
 Disconnected devices keep their shortcuts and are skipped when cycling. If a driver changes a device ID, select the new entry again.
 
-Settings and profiles live in `%LOCALAPPDATA%\Soritgil\settings.json`. Each save backs up the previous settings to `settings.json.bak`. The optional sign-in entry points to the current executable. If you move the app, run it from its new location and save again.
+Settings and profiles live in `%LOCALAPPDATA%\Soritgil\settings.json`. Saving over a valid file backs it up to `settings.json.bak`. If you move the app and use **Start at sign-in**, run it from its new location and save again.
+
+**Settings recovery.** Choose **Load backup** to review a valid backup when available, or **Start fresh**. Files stay unchanged until you select **Save to tray**. That save keeps the existing backup and sets aside any damaged original as `settings.json.corrupt-<GUID>`. If Soritgil disables saving because it can’t open a file, check permissions or close other apps using it, then select **Retry reading**.
 
 **Update** — Choose **Exit** from the tray. Back up the entire app folder, including its licenses, and `settings.json`. Extract the new ZIP into the app folder and keep the executable name.
 
-**Roll back** — Turn off **Start at sign-in**, save and exit Soritgil. Keep a separate copy of the current settings if you want to preserve your profiles. Restore the entire app folder and settings file you backed up before updating.
+**Roll back** — Disable startup and exit Soritgil. Keep a separate copy of the current settings if you want to preserve your profiles. Restore the entire app folder and settings file you backed up before updating.
 
-To remove the app, turn off **Start at sign-in**, save, choose **Exit** from the tray, and delete the executable. Delete the two settings files if you want to clear your preferences. Windows keeps the last selected output.
+To remove the app, disable startup, choose **Exit** from the tray and delete the extracted files. To clear your preferences, also delete `settings.json`, its backup and any damaged copies. Windows keeps the last selected output.
 
 </details>
 
@@ -161,8 +168,8 @@ dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --live-volume
 
 ### Package checks
 
-Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.6.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
+Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.7.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
 
-After packaging, run `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`. The [package test](tests/RuntimeIsolation.cs) launches both executables with an isolated .NET search path. Lite should detect the missing runtime and Standalone should start.
+After packaging, run `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`. The [package test](tests/RuntimeIsolation.cs) isolates the .NET search path. Lite should detect the missing runtime and Standalone should start on its own. Standalone uses temporary settings and a temporary registry key to test first launch, saved settings, a shortcut conflict and a damaged file. The test compares the user’s settings and backup hashes and sign-in registration before and after the run.
 
 The [app mark](src/SoritgilMark.xaml) is a WPF vector. Run `.\tools\Build-Icon.ps1` after editing it to regenerate the executable icon and [PNG](docs/soritgil.png).

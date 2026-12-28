@@ -1,4 +1,4 @@
-﻿<Window x:Class="Soritgil.MainWindow" x:ClassModifier="internal"
+<Window x:Class="Soritgil.MainWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Lang.App}" Width="680" Height="956" MinWidth="545" MinHeight="460"
@@ -16,94 +16,117 @@
       <TextBlock Text="{DynamicResource Lang.Current}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="0,0,11,0"/>
       <TextBlock x:Name="Current" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"/>
     </DockPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="23,16,23,0">
         <DockPanel Margin="0,0,0,17">
-          <Button x:Name="Tray" DockPanel.Dock="Right" Content="{DynamicResource Lang.Tray}" Padding="12,4"/>
-          <ComboBox x:Name="LanguageChoice" DockPanel.Dock="Right" AutomationProperties.Name="{DynamicResource Lang.Language}"
+          <Button x:Name="Tray" DockPanel.Dock="Right" VerticalAlignment="Center" Content="{DynamicResource Lang.Tray}" Padding="12,4"/>
+          <ComboBox x:Name="LanguageChoice" DockPanel.Dock="Right" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Lang.Language}"
                     ToolTip="{DynamicResource Lang.Language}" Width="133" MinHeight="32" Margin="0,0,12,0"/>
           <TextBlock DockPanel.Dock="Right" Text="&#xE774;" ToolTip="{DynamicResource Lang.Language}"
                      FontFamily="Segoe Fluent Icons" FontSize="16" Margin="0,0,8,0"/>
-          <Image x:Name="Wave" Source="{DynamicResource SoritgilMark}" Height="31" Width="31" Margin="0,0,11,0"/>
-          <TextBlock FontWeight="SemiBold" FontSize="22" Text="{DynamicResource Lang.App}"/>
+          <WrapPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+              <Image x:Name="Wave" Source="{DynamicResource SoritgilMark}" Height="31" Width="31" Margin="0,0,11,0"/>
+              <TextBlock FontWeight="SemiBold" FontSize="22" Text="{DynamicResource Lang.App}"/>
+            </StackPanel>
+            <Button x:Name="LoginJump" AutomationProperties.AutomationId="LoginJump" TabIndex="0"
+                    Style="{DynamicResource Link}" Padding="7,4" ToolTip="{DynamicResource Lang.LoginJump}"
+                    AutomationProperties.HelpText="{DynamicResource Lang.LoginJump}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe Fluent Icons" FontSize="10" Margin="6,0,0,0"/>
+                <TextBlock x:Name="LoginSummary" TextWrapping="Wrap"/>
+              </DockPanel>
+            </Button>
+          </WrapPanel>
         </DockPanel>
-        <UniformGrid Columns="3">
-          <StackPanel Margin="0,0,8,0">
-            <TextBlock Text="{DynamicResource Lang.Style}" Style="{DynamicResource Caption}"/>
-            <ComboBox x:Name="LayoutChoice" AutomationProperties.Name="{DynamicResource Lang.Style}" MinHeight="32"/>
-          </StackPanel>
-          <StackPanel Margin="4,0,4,0">
-            <TextBlock Text="{DynamicResource Lang.Mode}" Style="{DynamicResource Caption}"/>
-            <ComboBox x:Name="ModeChoice" AutomationProperties.Name="{DynamicResource Lang.Mode}" MinHeight="32"/>
-          </StackPanel>
-          <StackPanel Margin="8,0,0,0">
-            <TextBlock Text="{DynamicResource Lang.Accent}" Style="{DynamicResource Caption}"/>
-            <ComboBox x:Name="ColorChoice" AutomationProperties.Name="{DynamicResource Lang.Accent}" MinHeight="32"/>
-          </StackPanel>
-        </UniformGrid>
-        <DockPanel Margin="0,14,0,6">
-          <Button x:Name="Common" DockPanel.Dock="Right" Content="{DynamicResource Lang.Common}" Style="{DynamicResource Link}"/>
-          <TextBlock DockPanel.Dock="Right" Text="·" Foreground="{DynamicResource Sub}"/>
-          <Button x:Name="Pick" DockPanel.Dock="Right" Content="{DynamicResource Lang.Pick}" Style="{DynamicResource Link}"/>
-          <TextBlock FontSize="15" FontWeight="SemiBold" Text="{DynamicResource Lang.Outputs}"/>
-        </DockPanel>
-        <Border Style="{DynamicResource Card}">
-          <StackPanel>
-            <StackPanel x:Name="List"/>
-            <Border Height="1" Background="{DynamicResource Line}"/>
-            <DockPanel x:Name="UndoRow" Margin="5,7,12,7">
-              <Button x:Name="UndoKey" DockPanel.Dock="Right" Padding="11,4" ToolTip="{DynamicResource Lang.EditKey}"/>
-              <Button x:Name="Restore" Style="{DynamicResource Flat}" HorizontalContentAlignment="Stretch"
-                      AutomationProperties.Name="{DynamicResource Lang.Undo}" ToolTipService.ShowOnDisabled="True">
-                <DockPanel>
-                  <TextBlock x:Name="UndoIcon" Text="&#xE7A7;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="1,0,13,0"/>
-                  <StackPanel>
-                    <TextBlock x:Name="UndoLabel" Text="{DynamicResource Lang.Undo}" FontSize="14"/>
-                    <TextBlock x:Name="UndoPreview" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </DockPanel>
-              </Button>
-            </DockPanel>
-          </StackPanel>
-        </Border>
-        <DockPanel Margin="0,14,0,6">
-          <Button x:Name="AddProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.AddProfile}" Style="{DynamicResource Link}"/>
-          <TextBlock DockPanel.Dock="Right" Text="·" Foreground="{DynamicResource Sub}"/>
-          <Button x:Name="CaptureProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.CaptureProfile}" Style="{DynamicResource Link}"/>
-          <TextBlock Text="{DynamicResource Lang.Profiles}" FontSize="15" FontWeight="SemiBold"/>
-        </DockPanel>
-        <Border Style="{DynamicResource Card}"><StackPanel x:Name="ProfileList"/></Border>
-        <Border Style="{DynamicResource Card}" Margin="0,12,0,0">
-          <StackPanel>
-            <DockPanel x:Name="CallsRow" Margin="15,10">
-              <CheckBox x:Name="Link" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Lang.Link}"/>
-              <TextBlock x:Name="Phone" Text="&#xE717;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource Lang.Link}" FontSize="14" TextWrapping="Wrap"/>
-                <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" FontSize="12" Margin="0,2,0,0"/>
-              </StackPanel>
-            </DockPanel>
-            <Border Height="1" Background="{DynamicResource Line}"/>
-            <DockPanel x:Name="AlertsRow" Margin="15,10">
-              <ComboBox x:Name="Alerts" DockPanel.Dock="Right" Width="146" MinHeight="32" AutomationProperties.Name="{DynamicResource Lang.AlertPosition}"/>
-              <ComboBox x:Name="Duration" DockPanel.Dock="Right" Width="91" MinHeight="32" Margin="0,0,8,0"
-                        ToolTip="{DynamicResource Lang.Duration}" AutomationProperties.Name="{DynamicResource Lang.Duration}"/>
-              <Button x:Name="Preview" DockPanel.Dock="Right" Content="{DynamicResource Lang.Preview}" Style="{DynamicResource Link}" Margin="0,0,7,0"/>
-              <TextBlock x:Name="Bell" Text="&#xEA8F;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
-              <TextBlock Text="{DynamicResource Lang.Alert}" FontSize="14"/>
-            </DockPanel>
-            <Border Height="1" Background="{DynamicResource Line}"/>
-            <DockPanel x:Name="LoginRow" Margin="15,10">
-              <CheckBox x:Name="Login" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center"
-                        AutomationProperties.Name="{DynamicResource Lang.Login}"/>
-              <TextBlock x:Name="Power" Text="&#xE7E8;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{DynamicResource Lang.Login}" FontSize="14"/>
-                <TextBlock x:Name="LoginHint" Foreground="{DynamicResource Sub}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-              </StackPanel>
-            </DockPanel>
-          </StackPanel>
-        </Border>
+        <StackPanel x:Name="StartupMessages"/>
+        <StackPanel x:Name="SettingsEditor">
+          <UniformGrid Columns="3">
+            <StackPanel Margin="0,0,8,0">
+              <TextBlock Text="{DynamicResource Lang.Style}" Style="{DynamicResource Caption}"/>
+              <ComboBox x:Name="LayoutChoice" AutomationProperties.Name="{DynamicResource Lang.Style}" MinHeight="32"/>
+            </StackPanel>
+            <StackPanel Margin="4,0,4,0">
+              <TextBlock Text="{DynamicResource Lang.Mode}" Style="{DynamicResource Caption}"/>
+              <ComboBox x:Name="ModeChoice" AutomationProperties.Name="{DynamicResource Lang.Mode}" MinHeight="32"/>
+            </StackPanel>
+            <StackPanel Margin="8,0,0,0">
+              <TextBlock Text="{DynamicResource Lang.Accent}" Style="{DynamicResource Caption}"/>
+              <ComboBox x:Name="ColorChoice" AutomationProperties.Name="{DynamicResource Lang.Accent}" MinHeight="32"/>
+            </StackPanel>
+          </UniformGrid>
+          <DockPanel Margin="0,14,0,6">
+            <Button x:Name="Common" DockPanel.Dock="Right" Content="{DynamicResource Lang.Common}" Style="{DynamicResource Link}"/>
+            <TextBlock DockPanel.Dock="Right" Text="·" Foreground="{DynamicResource Sub}"/>
+            <Button x:Name="Pick" DockPanel.Dock="Right" Content="{DynamicResource Lang.Pick}" Style="{DynamicResource Link}"/>
+            <TextBlock FontSize="15" FontWeight="SemiBold" Text="{DynamicResource Lang.Outputs}"/>
+          </DockPanel>
+          <Border Style="{DynamicResource Card}">
+            <StackPanel>
+              <StackPanel x:Name="List"/>
+              <Border Height="1" Background="{DynamicResource Line}"/>
+              <DockPanel x:Name="UndoRow" Margin="5,7,12,7">
+                <Button x:Name="UndoKey" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="11,4" ToolTip="{DynamicResource Lang.EditKey}"/>
+                <StackPanel>
+                  <Button x:Name="Restore" Style="{DynamicResource Flat}" HorizontalContentAlignment="Stretch"
+                          AutomationProperties.Name="{DynamicResource Lang.Undo}" ToolTipService.ShowOnDisabled="True">
+                    <DockPanel>
+                      <TextBlock x:Name="UndoIcon" Text="&#xE7A7;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="1,0,13,0"/>
+                      <StackPanel>
+                        <TextBlock x:Name="UndoLabel" Text="{DynamicResource Lang.Undo}" TextWrapping="Wrap" FontSize="14"/>
+                        <TextBlock x:Name="UndoPreview" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Button>
+                  <TextBlock x:Name="UndoReason" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" Focusable="True" KeyboardNavigation.IsTabStop="True"/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <DockPanel Margin="0,14,0,6">
+            <Button x:Name="AddProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.AddProfile}" Style="{DynamicResource Link}"/>
+            <TextBlock DockPanel.Dock="Right" Text="·" Foreground="{DynamicResource Sub}"/>
+            <Button x:Name="CaptureProfile" DockPanel.Dock="Right" Content="{DynamicResource Lang.CaptureProfile}" Style="{DynamicResource Link}"/>
+            <TextBlock Text="{DynamicResource Lang.Profiles}" FontSize="15" FontWeight="SemiBold"/>
+          </DockPanel>
+          <Border Style="{DynamicResource Card}"><StackPanel x:Name="ProfileList"/></Border>
+          <Border Style="{DynamicResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+              <DockPanel x:Name="CallsRow" Margin="15,10">
+                <CheckBox x:Name="Link" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource Lang.Link}"/>
+                <TextBlock x:Name="Phone" Text="&#xE717;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{DynamicResource Lang.Link}" FontSize="14" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" FontSize="12" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+              <Border Height="1" Background="{DynamicResource Line}"/>
+              <DockPanel x:Name="AlertsRow" Margin="15,10">
+                <ComboBox x:Name="Alerts" DockPanel.Dock="Right" Width="146" MinHeight="32" AutomationProperties.Name="{DynamicResource Lang.AlertPosition}"/>
+                <ComboBox x:Name="Duration" DockPanel.Dock="Right" Width="91" MinHeight="32" Margin="0,0,8,0"
+                          ToolTip="{DynamicResource Lang.Duration}" AutomationProperties.Name="{DynamicResource Lang.Duration}"/>
+                <Button x:Name="Preview" DockPanel.Dock="Right" Content="{DynamicResource Lang.Preview}" Style="{DynamicResource Link}" Margin="0,0,7,0"/>
+                <TextBlock x:Name="Bell" Text="&#xEA8F;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
+                <TextBlock Text="{DynamicResource Lang.Alert}" FontSize="14"/>
+              </DockPanel>
+              <Border Height="1" Background="{DynamicResource Line}"/>
+              <DockPanel x:Name="LoginRow" Margin="15,10">
+                <CheckBox x:Name="Login" DockPanel.Dock="Right" Style="{DynamicResource Switch}" VerticalAlignment="Center"
+                          AutomationProperties.Name="{DynamicResource Lang.Login}"/>
+                <TextBlock x:Name="Power" Text="&#xE7E8;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="0,0,14,0"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{DynamicResource Lang.Login}" FontSize="14" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="LoginHint" Foreground="{DynamicResource Sub}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite"/>
+                  <Button x:Name="DisableLoginOnly" AutomationProperties.AutomationId="DisableLoginOnly"
+                          Content="{DynamicResource Lang.LoginDisableNow}" Margin="0,6,0,0" HorizontalAlignment="Left"
+                          Padding="10,4" Visibility="Collapsed"/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

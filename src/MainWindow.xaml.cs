@@ -13,6 +13,7 @@ internal partial class MainWindow : Window
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(2) };
     internal Preferences Draft { get; private set; }
     internal Action<Preferences>? OnSave;
+    internal Func<LoginState>? OnDisableLoginOnly;
     internal Action<Preferences, Snapshot>? OnPreview;
     internal Action<Preferences, Snapshot>? OnTray;
     internal Action<string?, Preferences>? OnSwitch;
@@ -22,7 +23,7 @@ internal partial class MainWindow : Window
     internal ShortcutDialog? Editing;
     private bool translating;
     private readonly bool firstRun;
-    private readonly LoginState loginState;
+    private LoginState loginState;
     internal bool InDialog => OwnedWindows.Count > 0;
 
     internal MainWindow(IAudio audio, Preferences initial, Snapshot initialState, bool first = false, LoginState loginState = default,
@@ -39,6 +40,15 @@ internal partial class MainWindow : Window
         if (initial.Compact) Height -= 104;
         Login.IsEnabled = loginState.Editable;
         Login.IsChecked = loginState.Enabled;
+        Login.Checked += (_, _) => UpdateLogin();
+        Login.Unchecked += (_, _) => UpdateLogin();
+        LoginJump.Click += (_, _) =>
+        {
+            UIElement target = Login.IsEnabled ? Login : LoginHint;
+            target.Focus();
+            LoginRow.BringIntoView();
+        };
+        DisableLoginOnly.Click += (_, _) => DisableStartup();
         Link.IsChecked = initial.LinkCalls;
         SetLabels();
         LanguageChoice.SelectionChanged += (_, _) =>
@@ -92,7 +102,6 @@ internal partial class MainWindow : Window
             Alerts.SelectedIndex = (int)Draft.Notification;
             Duration.ItemsSource = new[] { T("Short"), T("Normal"), T("Long") };
             Duration.SelectedIndex = (int)Draft.Duration;
-            LoginHint.Text = T(loginState.HintKey);
             Inform(T(firstRun ? "First" : "Ready"));
         }
         finally { translating = false; }
@@ -100,6 +109,51 @@ internal partial class MainWindow : Window
     internal void Inform(string message, bool error = false)
     {
         Message.Text = message; Message.SetResourceReference(TextBlock.ForegroundProperty, error ? "Danger" : "Sub");
+    }
+    internal void SetEditingEnabled(bool enabled)
+    {
+        SettingsEditor.IsEnabled = LoginJump.IsEnabled = Tray.IsEnabled = enabled;
+        Save.IsEnabled = enabled && Draft.Slots.Count != 0;
+    }
+    private void UpdateLogin()
+    {
+        var status = T(loginState.Status switch
+        {
+            LoginStatus.Moved => "LoginPrevious",
+            LoginStatus.Conflict => "LoginConflict",
+            LoginStatus.Unavailable => "LoginUnknown",
+            _ => loginState.Enabled ? "On" : "Off"
+        });
+        var requested = Login.IsChecked == true;
+        bool pending = loginState.Editable && requested != loginState.Enabled;
+        if (pending)
+            status = T("LoginPending", status, T(requested ? "On" : "Off"));
+        LoginSummary.Text = T("LoginStatus", status);
+        AutomationProperties.SetName(LoginJump, LoginSummary.Text);
+        AutomationProperties.SetHelpText(Login, LoginSummary.Text);
+        LoginHint.Text = pending ? status : T(loginState.HintKey);
+        LoginHint.Visibility = Draft.Compact && !pending && loginState.Status is LoginStatus.Off or LoginStatus.On
+            ? Visibility.Collapsed : Visibility.Visible;
+        LoginHint.Focusable = !loginState.Editable;
+        DisableLoginOnly.Visibility = loginState.Status == LoginStatus.On ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private void DisableStartup()
+    {
+        if (loginState.Status != LoginStatus.On || OnDisableLoginOnly == null) return;
+        try
+        {
+            var updated = OnDisableLoginOnly();
+            if (updated.Status != LoginStatus.Off) throw new InvalidOperationException(T("LoginChanged"));
+            loginState = updated;
+            Login.IsChecked = false;
+            UpdateLogin();
+            Login.Focus();
+            Inform(T("LoginDisabled"));
+        }
+        catch (Exception ex)
+        {
+            Inform(ex is InvalidOperationException && ex.Message == T("LoginChanged") ? T("LoginChanged") : T("LoginWrite"), true);
+        }
     }
     internal void UpdateState(Snapshot next)
     {
@@ -118,6 +172,10 @@ internal partial class MainWindow : Window
         UndoLabel.Text = T(history.VolumeOnly ? "UndoVolume" : "Undo");
         UndoPreview.Text = preview ?? "";
         UndoPreview.Visibility = preview == null ? Visibility.Collapsed : Visibility.Visible;
+        UndoReason.Text = reason ?? "";
+        UndoReason.Visibility = reason == null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(UndoReason, reason == null ? "" : UndoLabel.Text + " · " + reason);
+        AutomationProperties.SetHelpText(UndoKey, reason ?? "");
         Restore.IsEnabled = reason == null;
         Restore.ToolTip = reason ?? preview ?? UndoLabel.Text;
         AutomationProperties.SetName(Restore, UndoLabel.Text);
@@ -173,12 +231,13 @@ internal partial class MainWindow : Window
         var display = compact ? Visibility.Collapsed : Visibility.Visible;
         Wave.Visibility = Phone.Visibility = Bell.Visibility = Power.Visibility = Hint.Visibility = UndoIcon.Visibility = display;
         UndoLabel.FontSize = compact ? 13 : 14;
+        UndoReason.Margin = new Thickness(compact ? 9 : 42, 0, 9, 4);
         UndoRow.Margin = new Thickness(5, compact ? 5 : 8, 12, compact ? 5 : 8);
         UndoKey.MinHeight = compact ? 28 : 32;
         UndoKey.Content = Draft.UndoShortcut?.ToString() ?? T("NoShortcut");
         AutomationProperties.SetName(UndoKey, T("KeyFor", T("Undo"), UndoKey.Content));
         UpdateUndo(state);
-        LoginHint.Visibility = loginState.Status is LoginStatus.Off or LoginStatus.On ? display : Visibility.Visible;
+        UpdateLogin();
         CallsRow.Margin = AlertsRow.Margin = LoginRow.Margin = new Thickness(15, compact ? 6 : 10, 15, compact ? 6 : 10);
         List.Children.Clear();
         int i = 0;
@@ -197,7 +256,8 @@ internal partial class MainWindow : Window
         string NameFor(string? id) => state.Find(id) is { } item ? Draft.Display(item) : T("None");
         Current.Text = NameFor(state.Console) + "      ·      " + T("Calls") + "   " + NameFor(state.Calls);
         Current.ToolTip = Current.Text;
-        Save.IsEnabled = Common.IsEnabled = Draft.Slots.Count != 0;
+        Save.IsEnabled = SettingsEditor.IsEnabled && Draft.Slots.Count != 0;
+        Common.IsEnabled = Draft.Slots.Count != 0;
         AddProfile.IsEnabled = CaptureProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
     }
     private void AddRow(int index, Output? d, string detail, Shortcut key, bool offline)
