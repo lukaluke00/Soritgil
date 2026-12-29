@@ -13,23 +13,23 @@ Switch Windows 11 audio outputs from the tray or with a keyboard shortcut. Play 
 
 **Author** &nbsp; H.K. KIM · [@lukaluke00](https://github.com/lukaluke00)
 
-**[Download v0.7.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.7.0)** · Windows 11 x64 · C# · .NET 10 · WPF
+**[Download v0.7.1](https://github.com/lukaluke00/Soritgil/releases/tag/v0.7.1)** · Windows 11 x64 · C# · .NET 10 · WPF
 
 ## How switching works
 
 - [Output selection](core/Outputs.cs) runs independently of the WPF interface. Cycling skips disconnected favorites and keeps their place in the list.
 - [Windows audio routing](src/Audio.cs) reads the current console, multimedia and communications outputs through Core Audio. It rechecks the state after each change because Windows can change two roles together. If the result still differs from the profile, Soritgil tries to restore the previous outputs. The undocumented `IPolicyConfig` interface used to switch defaults may change with Windows updates.
-- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.7.0 passed 429 checks with simulated audio devices. All 14 generated UI previews matched the reference images. [Hardware checks](#optional-hardware-checks) run separately.
+- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.7.1 passed 435 checks with simulated audio devices. All 14 generated UI previews matched the reference images. [Hardware checks](#optional-hardware-checks) run separately.
 
 ## Get started
 
-**Terms for the executable.** For v0.7.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
+**Terms for the executable.** For v0.7.1 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
 
 **Source code.** You may view the code as a portfolio sample. For public repositories, the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) allow viewing and forking on GitHub. Beyond the rights granted by those terms and applicable law, using the source, modifying the program or distributing modified versions requires prior written permission under section 2. No additional open-source license is granted.
 
 **Running the packaged app**
 
-1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
+1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/Soritgil-0.7.1-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/Soritgil-0.7.1-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
 2. Select **Choose devices** and check up to nine outputs in the order you want to cycle through them. Give each one a short **Alias** if the Windows names look alike.
 3. Select **Save to tray**. This enables your shortcuts and leaves your current output in place. Clicking a device name switches immediately.
 
@@ -168,7 +168,7 @@ dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --live-volume
 
 ### Package checks
 
-Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.7.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
+Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.7.1`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
 
 After packaging, run `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`. The [package test](tests/RuntimeIsolation.cs) isolates the .NET search path. Lite should detect the missing runtime and Standalone should start on its own. Standalone uses temporary settings and a temporary registry key to test first launch, saved settings, a shortcut conflict and a damaged file. The test compares the user’s settings and backup hashes and sign-in registration before and after the run.
 

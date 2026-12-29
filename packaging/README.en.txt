@@ -1,4 +1,4 @@
-﻿Soritgil v0.7.0  |  Windows 11 x64
+﻿Soritgil v0.7.1  |  Windows 11 x64
 Switch outputs with a shortcut or the tray menu. Save your playback and
 call devices in an audio profile to switch both in one step.
 
@@ -17,7 +17,7 @@ Get started
 This version is unsigned. Windows may show a warning or block the app.
 Open PowerShell in the folder containing the ZIP and run
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.7.0-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.7.1-win-x64-*.zip
 
 Compare the hash with the entry for the same filename in SHA256SUMS.txt
 from a trusted source. If they differ or you can't verify the source,

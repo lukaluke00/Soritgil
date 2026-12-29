@@ -1,4 +1,4 @@
-﻿소릿길 v0.7.0  |  Windows 11 x64
+﻿소릿길 v0.7.1  |  Windows 11 x64
 단축키나 트레이 메뉴로 출력 장치를 바꾸세요. 기본 출력과 통신 출력을
 오디오 프로필로 저장하면 두 장치를 한 번에 전환할 수 있습니다.
 
@@ -17,7 +17,7 @@
 이 버전은 코드 서명이 없어 Windows가 경고를 표시하거나 실행을 차단할 수
 있습니다. ZIP이 있는 폴더에서 PowerShell로 아래 명령을 실행하세요.
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.7.0-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.7.1-win-x64-*.zip
 
 받은 파일의 해시를 신뢰할 수 있는 배포처의 SHA256SUMS.txt에서 같은 파일명
 옆에 적힌 값과 비교하세요. 값이 다르거나 출처가 불분명하면 실행하지 마세요.

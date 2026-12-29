@@ -71,7 +71,7 @@ internal sealed class Controller : IDisposable
         };
         tray.Open += point =>
         {
-            if (Main?.InDialog == true) return;
+            if (closing || Main?.InDialog == true) return;
             if (recovery != null) { Settings(); return; }
             // The settings window has its own tray preview. Only saved profiles go live.
             ShowMenu(point, saved ?? Active with { Profiles = [] }, Read());
@@ -225,11 +225,19 @@ internal sealed class Controller : IDisposable
         Hover?.SetHover(Active, after, unavailable: keys.Unavailable);
         Alert(p, () => Flyout.RouteAlert(p, after, title));
     }
-    private void HideHover() { Hover?.Close(); Hover = null; }
+    private void HideHover()
+    {
+        var hover = Hover;
+        Hover = null;
+        hover?.Close();
+    }
     internal void ShowHover(Point anchor)
     {
         if (closing || Menu != null || Hover != null || recovery != null) return;
-        Hover = Flyout.Hover(Active, Read(), lastRouteError, keys.Unavailable); Hover.Place(anchor);
+        var hover = Flyout.Hover(Active, Read(), lastRouteError, keys.Unavailable);
+        Hover = hover;
+        hover.Closed += (_, _) => { if (Hover == hover) Hover = null; };
+        hover.Place(anchor);
     }
     internal void ShowMenu(Point anchor, Preferences p, Snapshot state, bool draft = false)
     {

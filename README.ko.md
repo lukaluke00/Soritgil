@@ -13,19 +13,19 @@
 
 **개발자** &nbsp; H.K. KIM · [@lukaluke00](https://github.com/lukaluke00)
 
-**[v0.7.0 다운로드](https://github.com/lukaluke00/Soritgil/releases/tag/v0.7.0)** · Windows 11 x64 · C# · .NET 10 · WPF
+**[v0.7.1 다운로드](https://github.com/lukaluke00/Soritgil/releases/tag/v0.7.1)** · Windows 11 x64 · C# · .NET 10 · WPF
 
 ## 출력 전환 원리와 검증
 
 - [장치 선택과 순환 로직](core/Outputs.cs)은 WPF 화면과 분리했습니다. 순환할 때 연결이 끊긴 장치는 건너뛰되 목록 순서는 유지합니다.
 - [Windows 오디오 제어 코드](src/Audio.cs)는 Core Audio로 콘솔·멀티미디어·통신 출력을 읽습니다. Windows가 한 번에 두 역할의 출력을 바꾸기도 하므로 장치를 바꿀 때마다 세 역할의 상태를 다시 읽습니다. 최종 결과가 프로필과 다르면 이전 출력으로 복원을 시도합니다. 기본 출력 변경에 쓰는 비공개 인터페이스 `IPolicyConfig`는 Windows 업데이트로 동작이 달라질 수 있습니다.
-- [프로필 검사](tests/ProfileAudio.cs)는 장치 연결이 끊기거나 전환에 실패한 경우, Windows가 오류 없이 변경 요청을 무시한 경우를 모의 환경에서 재현합니다. v0.7.0은 모의 장치를 사용한 검사 429개를 통과했고, 생성한 화면 14개가 모두 기준 이미지와 일치했습니다. [실제 장치 검사](#실제-장치-검사)는 별도로 실행합니다.
+- [프로필 검사](tests/ProfileAudio.cs)는 장치 연결이 끊기거나 전환에 실패한 경우, Windows가 오류 없이 변경 요청을 무시한 경우를 모의 환경에서 재현합니다. v0.7.1은 모의 장치를 사용한 검사 435개를 통과했고, 생성한 화면 14개가 모두 기준 이미지와 일치했습니다. [실제 장치 검사](#실제-장치-검사)는 별도로 실행합니다.
 
 ## 시작하기
 
 **실행 파일 이용 조건**
 
-[소릿길 개인 사용 허가 계약 1.0](LICENSE.txt)을 동봉한 v0.7.0 배포본은 개인이 비상업적 목적으로 실행 파일을 사용할 때만 무료입니다. 업무용·상업용·조직용 사용과 재배포에는 저작권자의 사전 서면 허가가 필요합니다. 설치하거나 사용하기 전에 ZIP의 `LICENSE.txt`와 `licenses` 폴더의 관련 약관을 읽고 동의하는 경우에만 진행하세요.
+[소릿길 개인 사용 허가 계약 1.0](LICENSE.txt)을 동봉한 v0.7.1 배포본은 개인이 비상업적 목적으로 실행 파일을 사용할 때만 무료입니다. 업무용·상업용·조직용 사용과 재배포에는 저작권자의 사전 서면 허가가 필요합니다. 설치하거나 사용하기 전에 ZIP의 `LICENSE.txt`와 `licenses` 폴더의 관련 약관을 읽고 동의하는 경우에만 진행하세요.
 
 **소스 코드 이용 조건**
 
@@ -33,7 +33,7 @@
 
 **실행 파일 시작하기**
 
-1. 런타임이 포함된 [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-standalone.zip)을 받으세요. .NET 10 Desktop Runtime x64가 이미 있다면 [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/Soritgil-0.7.0-win-x64-lite.zip)도 사용할 수 있습니다. 두 실행판 모두 미서명입니다. ZIP의 SHA-256이 [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.0/SHA256SUMS.txt)의 해당 항목과 일치하는지 확인하고, 계속 사용할 폴더에 압축을 모두 풀어 `Soritgil.exe`를 실행합니다.
+1. 런타임이 포함된 [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/Soritgil-0.7.1-win-x64-standalone.zip)을 받으세요. .NET 10 Desktop Runtime x64가 이미 있다면 [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/Soritgil-0.7.1-win-x64-lite.zip)도 사용할 수 있습니다. 두 실행판 모두 미서명입니다. ZIP의 SHA-256이 [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.7.1/SHA256SUMS.txt)의 해당 항목과 일치하는지 확인하고, 계속 사용할 폴더에 압축을 모두 풀어 `Soritgil.exe`를 실행합니다.
 2. **장치 선택**에서 자주 쓰는 출력을 순환할 순서대로 1~9개 고릅니다. 이름이 비슷하면 장치 옆 **별명**을 눌러 구분하기 쉽게 바꿔 보세요.
 3. **저장 후 트레이로**를 누르면 현재 출력을 유지하면서 단축키가 켜집니다. 설정 창에서 장치 이름을 누르면 즉시 전환됩니다.
 
@@ -172,7 +172,7 @@ dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --live-volume
 
 ### 패키지 검사
 
-`.\build.ps1 -Test -Package`를 실행하면 `dist/packages/0.7.0`에 두 ZIP과 `SHA256SUMS.txt`가 생성됩니다. [패키지 도구](tools/Package.cs)에는 런타임과 일치하는 Windows SDK 재배포용 Direct3D 컴파일러와 해당 약관 및 고지 파일이 필요합니다. SDK를 기본 위치 외에 설치했다면 `WindowsSdkDir`에 SDK 루트를 지정하세요.
+`.\build.ps1 -Test -Package`를 실행하면 `dist/packages/0.7.1`에 두 ZIP과 `SHA256SUMS.txt`가 생성됩니다. [패키지 도구](tools/Package.cs)에는 런타임과 일치하는 Windows SDK 재배포용 Direct3D 컴파일러와 해당 약관 및 고지 파일이 필요합니다. SDK를 기본 위치 외에 설치했다면 `WindowsSdkDir`에 SDK 루트를 지정하세요.
 
 패키징 후 `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`를 실행합니다. [패키지 검사](tests/RuntimeIsolation.cs)는 검사 프로세스에서만 공유 .NET 런타임 검색 경로를 바꿔 Lite의 런타임 누락 감지와 Standalone의 독립 실행을 확인합니다. Standalone에서는 임시 설정 파일과 레지스트리 키로 최초 실행, 저장된 설정, 단축키 충돌, 설정 손상을 재현합니다. 검사 전후에 실제 설정과 백업의 해시, 자동 시작 등록 상태를 대조합니다.
 

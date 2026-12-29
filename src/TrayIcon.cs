@@ -16,7 +16,7 @@ internal sealed class TrayIcon : IDisposable
     private IconData data;
     private long entered, until;
     private int ticks;
-    private bool over;
+    private bool over, disposed;
     private Point first;
     public event Action<Point>? Open;
     public event Action<Point>? Hover;
@@ -68,7 +68,8 @@ internal sealed class TrayIcon : IDisposable
     }
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
-        if (msg == taskbarCreated) { Add(); return IntPtr.Zero; }
+        if (disposed) return IntPtr.Zero;
+        if (msg == taskbarCreated) { StopHover(); Add(); return IntPtr.Zero; }
         if (msg != Callback) return IntPtr.Zero;
         handled = true;
         switch (l.ToInt64() & 0xffff)
@@ -81,23 +82,39 @@ internal sealed class TrayIcon : IDisposable
                     entered = Environment.TickCount64; first = Pointer(); watch.Start();
                 }
                 break;
+            case 0x201: // WM_LBUTTONDOWN (including dragging the icon)
+            case 0x204: // WM_RBUTTONDOWN
             case 0x407: // NIN_POPUPCLOSE
                 StopHover(); break;
             case 0x400: // NIN_SELECT
             case 0x401: // NIN_KEYSELECT
             case 0x7b:  // WM_CONTEXTMENU
                 StopHover(); until = Environment.TickCount64 + 500;
-                Point p = Pointer();
-                if (Bounds(out var r)) p = new((r.Left + r.Right) / 2, r.Top);
-                var position = p;
-                window.Dispatcher.InvokeAsync(() => Open?.Invoke(position)); break;
+                var pointer = Pointer();
+                Post(() => Open?.Invoke(Bounds(out var r) ? new Point((r.Left + r.Right) / 2, r.Top) : pointer));
+                break;
         }
         return IntPtr.Zero;
     }
+    // Explorer can send another notification while WPF is still creating the
+    // hover HWND. Finish that call before closing the card or opening a menu.
+    private void Post(Action action)
+    {
+        window.Dispatcher.BeginInvoke(() =>
+        {
+            if (!disposed && !window.IsDisposed) action();
+        });
+    }
     private void Tick()
     {
+        if (System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None)
+        {
+            StopHover();
+            return;
+        }
         Point p = Pointer();
         bool valid = Bounds(out var box);
+        if (!watch.IsEnabled) return;
         bool within = valid && p.X >= box.Left - 4 && p.X < box.Right + 4 && p.Y >= box.Top - 4 && p.Y < box.Bottom + 4;
         // Explorer can return the overflow button rectangle for a hidden icon.
         if (!within && (Math.Abs(p.X - first.X) > 9 || Math.Abs(p.Y - first.Y) > 9)) { StopHover(); return; }
@@ -111,12 +128,22 @@ internal sealed class TrayIcon : IDisposable
     private void StopHover()
     {
         watch.Stop();
-        if (over) Leave?.Invoke();
+        if (!over) return;
         over = false;
+        Post(() => Leave?.Invoke());
     }
     public void Dispose()
     {
-        StopHover(); Shell_NotifyIcon(2, ref data); window.RemoveHook(Hook); window.Dispose(); icon.Dispose();
+        if (disposed) return;
+        disposed = true;
+        watch.Stop();
+        Shell_NotifyIcon(2, ref data);
+        if (!window.IsDisposed)
+        {
+            window.RemoveHook(Hook);
+            window.Dispose();
+        }
+        icon.Dispose();
     }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern bool Shell_NotifyIcon(uint op, ref IconData item);
     [DllImport("shell32.dll")] private static extern int Shell_NotifyIconGetRect(ref Identifier item, out RectI box);

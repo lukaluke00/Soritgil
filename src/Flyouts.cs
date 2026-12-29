@@ -45,15 +45,22 @@ internal sealed class Flyout : Window
         timer.Tick += (_, _) => Close(); Closed += (_, _) => timer.Stop();
         if (!passive)
         {
-            Deactivated += (_, _) => { if (IsVisible) Close(); };
+            // Focus can change inside Show or SetForegroundWindow. Let WPF
+            // finish processing activation before destroying the menu HWND.
+            Deactivated += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                if (IsVisible && !IsActive) Close();
+            });
             PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         }
     }
     internal void Place(Point point, Notice? notice = null, int duration = 0)
     {
         var work = Forms.Screen.FromPoint(point).WorkingArea;
-        Opacity = 0; Show(); UpdateLayout();
-        var h = new WindowInteropHelper(this).Handle;
+        Opacity = 0; Show();
+        if (!IsVisible || PresentationSource.FromVisual(this) is not HwndSource { IsDisposed: false } source) return;
+        UpdateLayout();
+        var h = source.Handle;
         // Move to the destination monitor first so per-monitor DPI is reflected in the final dimensions.
         SetWindowPos(h, new IntPtr(-1), work.Left + work.Width / 2, work.Top + work.Height / 2, 0, 0, 0x11);
         UpdateLayout();
@@ -61,7 +68,7 @@ internal sealed class Flyout : Window
         MaxHeight = Math.Max(100, (work.Height - 24) / dpi); UpdateLayout();
         void Position()
         {
-            GetWindowRect(h, out var size);
+            if (source.IsDisposed || !GetWindowRect(h, out var size)) return;
             var gap = (int)(14 * dpi);
             int width = size.Right - size.Left, height = size.Bottom - size.Top;
             int x = notice switch { Notice.BottomCenter => work.Left + (work.Width - width) / 2, Notice.BottomRight => work.Right - width - gap, _ => point.X - width / 2 };
@@ -79,7 +86,11 @@ internal sealed class Flyout : Window
                 if (IsVisible) Position();
             }, DispatcherPriority.Loaded);
         Opacity = 1;
-        if (!passive) { SetForegroundWindow(h); Activate(); MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); }
+        if (!passive)
+        {
+            SetForegroundWindow(h);
+            if (IsVisible && Activate()) MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
         if (duration > 0) { timer.Interval = TimeSpan.FromMilliseconds(duration); timer.Start(); }
     }
     private void Divide()

@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Runtime.InteropServices;
@@ -17,7 +18,8 @@ internal class Simulated(Snapshot state) : IAudio
     public Snapshot State = state;
     public List<Role> Calls = [];
     public bool Couple, Fail;
-    public Snapshot Read() => State;
+    public Action? OnRead;
+    public Snapshot Read() { OnRead?.Invoke(); return State; }
     public void Set(Role role, string id)
     {
         Calls.Add(role);
@@ -157,7 +159,8 @@ internal static partial class Checks
         Check(c1.Tray.Handle != IntPtr.Zero, "tray icon");
         var mouse = System.Windows.Forms.Cursor.Position;
         c1.Tray.Pointer = () => mouse;
-        SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)0x10200); Visual.Pump(550);
+        void TrayMessage(int message) => SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)(0x10000 | message));
+        TrayMessage(0x200); Visual.Pump(550);
         Check(c1.Hover?.IsVisible == true, "hover card through tray callback");
         var now = GetForegroundWindow();
         var fly = new WindowInteropHelper(c1.Hover!).Handle;
@@ -165,13 +168,29 @@ internal static partial class Checks
         mouse.Offset(100, -100);
         Visual.Pump(200);
         Check(c1.Hover == null, "card closes after moving mouse away");
-        SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)0x10406);
+        // A Core Audio call can pump a shell notification before the card is ready.
+        sim.OnRead = () =>
+        {
+            sim.OnRead = null;
+            TrayMessage(0x407);
+        };
+        TrayMessage(0x406);
+        Visual.Pump(450);
+        Check(sim.OnRead == null && c1.Hover == null, "leave during the initial audio read cancels the hover card");
+        TrayMessage(0x406);
         Visual.Pump(450);
         Check(c1.Hover?.IsVisible == true, "popup shown through NIN_POPUPOPEN");
-        SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)0x10407);
-        Check(c1.Hover == null, "card closes on leave");
-        SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)0x10400); Visual.Pump(120);
-        Check(c1.Menu?.IsVisible == true, "tray click opens menu");
+        TrayMessage(0x201); // WM_LBUTTONDOWN starts a drag to pin the icon.
+        Visual.Pump();
+        Check(c1.Hover == null && c1.Menu == null, "dragging the tray icon dismisses the card without opening a menu");
+        TrayMessage(0x406);
+        Visual.Pump(450);
+        Check(c1.Hover?.IsVisible == true, "card reopens after moving the tray icon");
+        TrayMessage(0x407);
+        TrayMessage(0x400);
+        Check(c1.Hover?.IsVisible == true && c1.Menu == null, "shell callbacks do not tear down a window inline");
+        Visual.Pump(120);
+        Check(c1.Hover == null && c1.Menu?.IsVisible == true, "tray click replaces the hover card with the menu");
         Click((Button)c1.Menu!.Body.Children[1]);
         Check(c1.Menu == null && sim.State.Console == "b", "select from tray with fake audio");
         Visual.Pump();
@@ -186,7 +205,9 @@ internal static partial class Checks
         Check(c1.Toast == null, "OSD auto close");
         c1.Switch("c", p with { Notification = Notice.Off }); Visual.Pump();
         Check(c1.Toast == null && sim.State.Console == "c", "silent mode");
-        c1.Settings();
+        TrayMessage(0x7b); Visual.Pump(120);
+        Click(c1.Menu!.Body.Children.OfType<Button>().Single(button => AutomationProperties.GetName(button) == Lang.T("Settings")));
+        Check(c1.Menu == null && c1.Main?.IsVisible == true, "open settings through the tray context menu");
         var window = c1.Main!;
         window.Left = -8000; window.Top = -8000;
         window.LayoutChoice.SelectedIndex = 1; window.ColorChoice.SelectedIndex = 2; window.Alerts.SelectedIndex = 2;
@@ -204,5 +225,36 @@ internal static partial class Checks
         edit.Capture(new Shortcut(ModifierKeys.Control | ModifierKeys.Shift, Key.NumPad3));
         Check(edit.Accept.IsEnabled && edit.Result.Slots[0].Hotkey.Key == Key.NumPad3, "key editor keypad");
         edit.Close();
+        TrayLifecycle();
+    }
+
+    private static void TrayLifecycle()
+    {
+        bool opened = false;
+        using (var tray = new TrayIcon { Pointer = () => new System.Drawing.Point(320, 360) })
+        {
+            void Notify(int message) => SendMessage(tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)(0x10000 | message));
+            Flyout? card = null;
+            bool sourceAlive = false;
+            tray.Hover += point =>
+            {
+                card = Flyout.Hover(p, state);
+                card.SourceInitialized += (_, _) =>
+                {
+                    var source = PresentationSource.FromVisual(card);
+                    Notify(0x407); // Explorer dismisses the card inside Window.Show().
+                    sourceAlive = source is HwndSource { IsDisposed: false };
+                };
+                card.Place(point);
+            };
+            tray.Leave += () => card?.Close();
+            Notify(0x406);
+            Visual.Pump(450);
+            Check(sourceAlive && card?.IsVisible == false, "the hover HWND survives initialization and closes after Show returns");
+            tray.Open += _ => opened = true;
+            Notify(0x401);
+        }
+        Visual.Pump();
+        Check(!opened, "a queued keyboard selection cannot reopen a menu after disposal");
     }
 }
