@@ -59,6 +59,10 @@ class TestProgram
         Checks.InputRoutingTests(path);
         Checks.ProfileEditor080Tests();
         Checks.ProfileCycleTests(path);
+        Checks.Recovery090Tests();
+        Checks.Capture090Tests(path);
+        Checks.DeviceManagerTests(path);
+        Checks.Preview090Tests(path);
         Console.WriteLine("All checks passed");
         app.Shutdown();
     }

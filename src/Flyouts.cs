@@ -98,23 +98,23 @@ internal sealed class Flyout : Window
         var b = new Border { Height = 1, Margin = new Thickness(0, passive ? 10 : 4, 0, passive ? 10 : 4) };
         b.SetResourceReference(Border.BackgroundProperty, "Rim"); Body.Children.Add(b);
     }
-    private void Detail(string label, string value)
+    private void Detail(string label, string value, bool highlight = false)
     {
         var line = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
         var title = Text(label, "Sub", 13); title.Width = 106;
-        var content = Text(value, "Ink", 13, true);
+        var content = Text(value, highlight ? "Tone" : "Ink", 13, true);
         content.TextWrapping = TextWrapping.Wrap;
         line.Children.Add(title); line.Children.Add(content);
         Body.Children.Add(line);
     }
     internal static Flyout Hover(Preferences p, Snapshot state, string? lastError = null,
-        IReadOnlyDictionary<Shortcut, int>? unavailable = null)
+        IReadOnlyDictionary<Shortcut, int>? unavailable = null, ProfilePreview? nextProfile = null)
     {
         var w = new Flyout(365);
-        w.SetHover(p, state, lastError, unavailable); return w;
+        w.SetHover(p, state, lastError, unavailable, nextProfile); return w;
     }
     internal void SetHover(Preferences p, Snapshot state, string? lastError = null,
-        IReadOnlyDictionary<Shortcut, int>? unavailable = null)
+        IReadOnlyDictionary<Shortcut, int>? unavailable = null, ProfilePreview? nextProfile = null)
     {
         Body.Children.Clear();
         var active = state.Find(state.Console);
@@ -123,10 +123,34 @@ internal sealed class Flyout : Window
         glyph.Margin = new(0, 0, 11, 0); top.Children.Add(glyph);
         top.Children.Add(Text(T("App"), "Ink", 15, true));
         Body.Children.Add(top);
-        Detail(T("Current"), active == null ? T("NoDevice") : p.Display(active));
-        Detail(T("Calls"), state.Find(state.Calls) is { } call ? p.Display(call) : T("None"));
-        var next = state.Find(p.Next(state));
-        Detail(T("Next"), next == null ? T("None") : p.Display(next));
+        if (ReferenceEquals(state, Snapshot.Empty)) Detail(T("Current"), T("RefreshError"));
+        else
+        {
+            if (state.Devices.Length > 0 || p.Slots.Count > 0)
+            {
+                Detail(T("Current"), active == null ? T("NoDevice") : p.Display(active));
+                Detail(T("Calls"), state.Find(state.Calls) is { } call ? p.Display(call) : T("None"));
+            }
+            foreach (var (label, value) in p.InputDetails(state)) Detail(label, value);
+            if (p.Slots.Count > 0 || p.Profiles.Count > 0) Divide();
+            if (p.Slots.Count > 0)
+            {
+                var next = state.Find(p.Next(state));
+                Detail(T("Next"), next == null ? T("None") : p.Display(next));
+            }
+            if (p.Profiles.Count > 0)
+            {
+                var choice = nextProfile ?? new ProfileCycle().Preview(p, state, null);
+                Detail(T("NextProfile"), choice.Target?.Name ?? choice.Detail, choice.Target != null);
+                if (choice.Target != null)
+                {
+                    var changes = Text(choice.Detail, "Sub", 12);
+                    changes.TextWrapping = TextWrapping.Wrap;
+                    changes.Margin = new Thickness(106, 0, 0, 2);
+                    Body.Children.Add(changes);
+                }
+            }
+        }
         if (lastError != null)
         {
             Divide();
@@ -136,9 +160,12 @@ internal sealed class Flyout : Window
         }
         Divide();
         var tail = new DockPanel();
-        bool activeKey = unavailable?.ContainsKey(p.Cycle) != true;
-        Right(tail, Text(T("Cycle") + "  " + (activeKey ? p.Cycle.ToString() : T("KeyInactive")),
-            activeKey ? "Tone" : "Danger", 12, true));
+        if ((p.Slots.Count > 0 ? p.Cycle : p.ProfileCycleShortcut) is { } shortcut)
+        {
+            bool activeKey = unavailable?.ContainsKey(shortcut) != true;
+            Right(tail, Text(T(p.Slots.Count > 0 ? "Cycle" : "NextProfile") + "  " +
+                (activeKey ? shortcut.ToString() : T("KeyInactive")), activeKey ? "Tone" : "Danger", 12, true));
+        }
         tail.Children.Add(Text(T("TrayClick"), "Sub", 12));
         Body.Children.Add(tail);
     }
@@ -162,23 +189,21 @@ internal sealed class Flyout : Window
         }
         var popup = Alert(title ?? T("Routed"), glyph);
         popup.Divide();
-        popup.Detail(T("ProfilePlayback"), Name(state.Console));
-        if (state.Media != state.Console) popup.Detail(T("Media"), Name(state.Media));
-        popup.Detail(T("Calls"), Name(state.Calls));
-        if (inputs)
+        if (state.Devices.Length != 0 || !inputs)
         {
-            string Mic(string? id) => state.FindInput(id)?.Name ?? T("None");
-            popup.Detail(T("MicShort"), Mic(state.InputRoute.Console));
-            if (state.InputRoute.Media != state.InputRoute.Console) popup.Detail(T("MediaMicShort"), Mic(state.InputRoute.Media));
-            popup.Detail(T("CallsMicShort"), Mic(state.InputRoute.Calls));
+            popup.Detail(T("ProfilePlayback"), Name(state.Console));
+            if (state.Media != state.Console) popup.Detail(T("Media"), Name(state.Media));
+            popup.Detail(T("Calls"), Name(state.Calls));
         }
+        if (inputs)
+            foreach (var (label, value) in p.InputDetails(state)) popup.Detail(label, value);
         return popup;
     }
     internal static Flyout Menu(Preferences p, Snapshot state, Action<string?> change, Action settings, Action exit,
         Action<AudioProfile> applyProfile, Action? undo = null, string? undoReason = null,
         string? preview = null, bool volumeOnly = false, EndpointLevel? profileLevel = null,
         bool draft = false, IReadOnlyDictionary<Shortcut, int>? unavailable = null,
-        Action? cycleProfile = null, string? undoLabel = null)
+        Action? cycleProfile = null, string? undoLabel = null, ProfilePreview? nextProfile = null)
     {
         var w = new Flyout(378, false);
         void NoticeLine(string text, string id)
@@ -234,7 +259,8 @@ internal sealed class Flyout : Window
             var d = state.Find(s.Device.Id);
             Add(p.Display(d ?? s.Device) + (d == null ? $" ({T("Offline")})" : ""), Glyph(s.Device), s.Hotkey, () => change(s.Device.Id), state.Console == s.Device.Id, d != null, d?.Name ?? s.Device.Name);
         }
-        Add(T("NextAction"), "\uE8EE", p.Cycle, () => change(null), false, p.Next(state) != null);
+        if (p.Slots.Count > 0)
+            Add(T("NextAction"), "\uE8EE", p.Cycle, () => change(null), false, p.Next(state) != null);
         var reason = undo == null ? T("UndoEmpty") : undoReason;
         Add(undoLabel ?? T(volumeOnly ? "UndoVolume" : "Undo"), "\uE7A7", p.UndoShortcut, () => undo?.Invoke(),
             enabled: reason == null, tooltip: reason ?? preview, detail: reason == null ? preview : null);
@@ -255,8 +281,11 @@ internal sealed class Flyout : Window
                     p.Summary(profile, state), problem ?? (profile.UsesInputs ? p.Summary(profile, state) : profile.VolumeLabel));
             }
             if (cycleProfile != null)
+            {
+                var choice = nextProfile ?? new ProfileCycle().Preview(p, state, profileLevel);
                 Add(T("ProfileCycle"), "\uE8EE", p.ProfileCycleShortcut, cycleProfile,
-                    enabled: p.Profiles.Any(profile => profile.Available(state)), tooltip: T("ProfileCycleHint"));
+                    enabled: choice.Target != null, tooltip: choice.Text, detail: choice.Text);
+            }
         }
         w.Divide(); Add(T("Settings"), "\uE713", null, settings); Add(T("Exit"), "\uE7E8", null, exit);
         return w;

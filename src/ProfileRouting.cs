@@ -8,7 +8,8 @@ internal static partial class Switcher
         public Snapshot Read()
         {
             var state = audio.Read();
-            if (state.InputReadFailed) throw new InvalidOperationException(T("InputReadFailed"));
+            if (ReferenceEquals(state, Snapshot.Empty) || state.InputReadFailed)
+                throw new InvalidOperationException(T("InputReadFailed"));
             return state.ForInput();
         }
 
@@ -45,32 +46,34 @@ internal static partial class Switcher
         catch (Exception ex)
         {
             // A failed single-flow switch has already tried its own rollback.
-            bool restored = RestoreBoth(audio, before, outputs, captureComplete ? target : null);
-            try
-            {
-                var final = audio.Read();
-                restored &= !final.InputReadFailed && final.InputRoute == before.InputRoute &&
-                    before.InputRoute.Connected(final.ForInput());
-            }
-            catch { restored = false; }
-            throw new InvalidOperationException(T("InputFailed") + " " + T(restored ? "AudioRetained" : "Failed"), ex);
+            var recovery = RecoverProfile(audio, before, outputs, target, captureComplete, trackOutputs);
+            throw new InvalidOperationException(T("InputFailed") + " " + recovery, ex);
         }
     }
 
-    internal static bool RestoreBoth(IAudio audio, Snapshot before, OutputRoute outputs, OutputRoute? inputs)
+    internal static string RecoverProfile(IAudio audio, Snapshot before, OutputRoute outputs, OutputRoute? inputs,
+        bool captureComplete = true, bool trackOutputs = true)
     {
-        static bool Recover(IAudio device, Snapshot original, OutputRoute expected)
+        static void Recover(IAudio device, Snapshot original, OutputRoute expected)
         {
-            if (original.Route == expected) return true;
+            if (original.Route == expected) return;
             try
             {
                 Restore(device, original, (role, value) => value != original[role] && value != expected[role]);
-                return true;
             }
-            catch { return false; }
+            catch { /* still recover the other flow and check both together below */ }
         }
 
-        bool ok = inputs == null || Recover(new Capture(audio), before.ForInput(), inputs.Value);
-        return Recover(audio, before, outputs) && ok;
+        if (captureComplete && inputs is { } target) Recover(new Capture(audio), before.ForInput(), target);
+        if (trackOutputs) Recover(audio, before, outputs);
+        Snapshot final;
+        try { final = audio.Read(); }
+        catch { return T("RecoveryUnverified"); }
+        if (ReferenceEquals(final, Snapshot.Empty) || inputs != null && final.InputReadFailed)
+            return T("RecoveryUnverified");
+        if (trackOutputs && (final.Route != before.Route || !before.Route.Connected(final)) ||
+            inputs != null && (final.InputRoute != before.InputRoute || !before.InputRoute.Connected(final.ForInput())))
+            return T("Failed");
+        return T(inputs == null ? "FailedRestored" : "AudioRetained");
     }
 }

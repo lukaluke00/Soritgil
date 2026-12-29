@@ -157,8 +157,9 @@ internal static partial class Checks
         c1.Start(); Visual.Pump();
         Check(c1.Main == null, "saved session starts in tray");
         Check(c1.Tray.Handle != IntPtr.Zero, "tray icon");
-        var mouse = System.Windows.Forms.Cursor.Position;
+        var mouse = new System.Drawing.Point(320, 360);
         c1.Tray.Pointer = () => mouse;
+        c1.Tray.MouseDown = () => false;
         void TrayMessage(int message) => SendMessage(c1.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)(0x10000 | message));
         TrayMessage(0x200); Visual.Pump(550);
         Check(c1.Hover?.IsVisible == true, "hover card through tray callback");
@@ -173,6 +174,7 @@ internal static partial class Checks
         {
             sim.OnRead = null;
             TrayMessage(0x407);
+            Visual.Pump(15); // Process the queued Leave before the audio read returns.
         };
         TrayMessage(0x406);
         Visual.Pump(450);
@@ -231,7 +233,7 @@ internal static partial class Checks
     private static void TrayLifecycle()
     {
         bool opened = false;
-        using (var tray = new TrayIcon { Pointer = () => new System.Drawing.Point(320, 360) })
+        using (var tray = new TrayIcon { Pointer = () => new System.Drawing.Point(320, 360), MouseDown = () => false })
         {
             void Notify(int message) => SendMessage(tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)(0x10000 | message));
             Flyout? card = null;

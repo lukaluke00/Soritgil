@@ -78,9 +78,9 @@ internal sealed class Controller : IDisposable
             // The settings window has its own tray preview. Only saved profiles go live.
             ShowMenu(point, saved ?? Active with { Profiles = [] }, Read());
         };
-        tray.Hover += ShowHover;
+        tray.Hover += point => ShowHover(point, fromTray: true);
         tray.Leave += HideHover;
-        tray.Refresh += () => Hover?.SetHover(Active, Read(), lastRouteError, keys.Unavailable);
+        tray.Refresh += () => { if (Hover != null) RefreshHover(Read()); };
         SystemEvents.UserPreferenceChanged += SystemChanged;
     }
     private Snapshot Read()
@@ -122,7 +122,7 @@ internal sealed class Controller : IDisposable
         var loginState = login.Read();
         var initial = saved ?? Preferences.Suggest(state);
         if (recovery?.Backup is { } backup) initial = initial with { Language = backup.Language };
-        var main = new MainWindow(audio, initial, state, saved == null, loginState, history);
+        var main = new MainWindow(audio, initial, state, saved == null, loginState, history, cycle);
         Main = main;
         if (recovery != null)
         {
@@ -138,7 +138,7 @@ internal sealed class Controller : IDisposable
         main.OnDisableLoginOnly = () => loginState = login.DisableCurrent(loginState);
         main.OnSwitch = Switch;
         main.OnProfile = ApplyProfile;
-        main.OnCycleProfile = CycleProfile;
+        main.OnCycleProfile = p => CycleProfile(p, main.NextProfile);
         main.OnUndo = Undo;
         main.OnSave = p =>
         {
@@ -156,7 +156,7 @@ internal sealed class Controller : IDisposable
             main.Close();
             Alert(p, () => Flyout.Alert(T("Saved"), "\uE73E"), 1600);
         };
-        main.OnPreview = (p, s) => Alert(p, () => Flyout.RouteAlert(p, s, T("PreviewAlert")));
+        main.OnPreview = (p, s) => Alert(p, () => Flyout.RouteAlert(p, s, T("PreviewAlert"), s.Inputs.Length != 0));
         main.OnTray = (p, s) => ShowMenu(Cursor.Position, p, s, draft: true);
         main.Closed += (_, _) =>
         {
@@ -188,8 +188,14 @@ internal sealed class Controller : IDisposable
     });
     internal void ApplyProfile(AudioProfile profile, Preferences p) =>
         Route(p, null, select: _ => profile);
-    internal void CycleProfile(Preferences p) =>
-        Route(p, null, select: before => cycle.Next(p, before, history.MatchingLevel(p, before)));
+    internal void CycleProfile(Preferences p, ProfilePreview? expected = null) =>
+        Route(p, null, select: before =>
+        {
+            var choice = cycle.Preview(p, before, history.MatchingLevel(p, before));
+            // A tray menu may have been open when a microphone was unplugged.
+            if (expected != null && expected != choice) throw new InvalidOperationException(T("NextChanged"));
+            return choice.Target;
+        });
     internal void Undo(Preferences p) => Route(p,
         T(history.VolumeOnly ? "VolumeRestored" : history.HasInputs ? "AudioRestored" : "Restored"));
 
@@ -227,7 +233,7 @@ internal sealed class Controller : IDisposable
             if (actual != Snapshot.Empty)
             {
                 Main?.UpdateState(actual);
-                Hover?.SetHover(Active, actual, error, keys.Unavailable);
+                RefreshHover(actual);
             }
             Main?.Inform(error, true);
             Alert(p, () => Flyout.Alert(error, "\uE7BA", true), Math.Max(3500, p.NotificationMs));
@@ -239,21 +245,28 @@ internal sealed class Controller : IDisposable
             title += " · " + T(level.Muted ? "MutedPercent" : "SetPercent", VolumeChange.Percent(level.Scalar));
         Main?.UpdateState(after);
         var name = after.Find(after.Console) is { } current ? p.Display(current) : T("None");
-        Main?.Inform((title ?? T("Current")) + " · " + name +
-            (inputs ? " · " + (after.FindInput(after.InputRoute.Console)?.Name ?? T("None")) : ""));
-        Hover?.SetHover(Active, after, unavailable: keys.Unavailable);
+        Main?.Inform((title ?? T("Current")) + (after.Console == null ? "" : " · " + name) +
+            (inputs ? " · " + p.InputName(after, after.InputRoute.Console) : ""));
+        RefreshHover(after);
         Alert(p, () => Flyout.RouteAlert(p, after, title, inputs));
     }
+    private ProfilePreview NextProfile(Snapshot state) => cycle.Preview(Active, state, history.MatchingLevel(Active, state));
+    private void RefreshHover(Snapshot state) =>
+        Hover?.SetHover(Active, state, lastRouteError, keys.Unavailable, NextProfile(state));
     private void HideHover()
     {
         var hover = Hover;
         Hover = null;
         hover?.Close();
     }
-    internal void ShowHover(Point anchor)
+    internal void ShowHover(Point anchor, bool fromTray = false)
     {
         if (closing || Menu != null || Hover != null || recovery != null) return;
-        var hover = Flyout.Hover(Active, Read(), lastRouteError, keys.Unavailable);
+        var current = Read();
+        var next = NextProfile(current);
+        // A nested dispatcher during either audio read can already have processed Leave.
+        if (closing || Menu != null || Hover != null || fromTray && !tray.Hovering) return;
+        var hover = Flyout.Hover(Active, current, lastRouteError, keys.Unavailable, next);
         Hover = hover;
         hover.Closed += (_, _) => { if (Hover == hover) Hover = null; };
         hover.Place(anchor);
@@ -262,10 +275,12 @@ internal sealed class Controller : IDisposable
     {
         HideHover();
         if (Menu != null) { Menu.Close(); return; }
+        var level = history.MatchingLevel(p, state);
+        var next = cycle.Preview(p, state, level);
+        var reason = ReferenceEquals(state, Snapshot.Empty) ? T("RefreshError") : history.UnavailableReason(state);
         var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
-            () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state),
-            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state), draft, keys.Unavailable,
-            () => CycleProfile(p), history.UndoLabel);
+            () => Undo(p), reason, reason == null ? history.Preview(p, state) : null, history.VolumeOnly,
+            level, draft, keys.Unavailable, () => CycleProfile(p, next), history.UndoLabel, next);
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }
     private void Exit()

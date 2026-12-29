@@ -7,7 +7,12 @@ internal enum UiLanguage { System, Korean, English }
 
 internal static partial class Lang
 {
-    static Lang() => AddProfileEditorLabels();
+    static Lang()
+    {
+        AddProfileEditorLabels();
+        AddDeviceManagerLabels();
+        AddRecoveryLabels();
+    }
 
     private static readonly Dictionary<string, (string Ko, string En)> Labels = new()
     {
@@ -52,6 +57,17 @@ internal static partial class Lang
         ["ProfileCycleKey"] = ("프로필 순환 단축키", "Cycle profiles shortcut"),
         ["ProfileCycleHint"] = ("목록 순서대로 전환하며 사용할 수 없는 프로필은 건너뜁니다.", "Cycle in list order, skipping unavailable profiles."),
         ["NoNextProfile"] = ("전환할 다른 프로필이 없습니다.", "No other profile is available."),
+        ["NextProfile"] = ("다음 프로필", "Next profile"),
+        ["NextChanged"] = ("다음 프로필의 전환 내용이 바뀌었습니다. 다시 확인하세요.", "The next switch has changed. Check the preview and try again."),
+        ["NoProfilesOnline"] = ("지금 사용할 수 있는 프로필이 없습니다.", "No profile is available right now."),
+        ["AlreadyActive"] = ("사용 가능한 프로필이 이미 적용되어 있습니다.", "The only available profile is already active."),
+        ["SameRoute"] = ("현재 장치 유지", "Keep current devices"),
+        ["BothMics"] = ("기본·통신 마이크", "Both mics"),
+        ["BothOutputs"] = ("기본·통신 출력", "Both outputs"),
+        ["NoInput"] = ("연결된 마이크 없음", "No microphone connected"),
+        ["InputSetup"] = ("출력 없이 마이크 프로필만 사용할 수 있습니다.", "You can use microphone profiles without selecting an output."),
+        ["InputFirst"] = ("프로필 추가에서 마이크를 선택한 뒤 저장하세요.", "Choose a microphone under Add profile, then save."),
+        ["ManageHint"] = ("마이크 별명을 지정하거나 연결이 끊긴 장치를 교체합니다.", "Name microphones or replace disconnected devices."),
         ["VolumeModeLabel"] = ("기본 출력 음량", "Playback volume"),
         ["VolumeKeep"] = ("변경 안 함", "Keep current volume"),
         ["VolumeSet"] = ("지정한 음량으로 맞추기", "Set to this volume"),
@@ -183,7 +199,7 @@ internal static partial class Lang
         ["KeyCheck"] = ("저장 시 Windows에 등록할 수 있는지 확인합니다.", "Shortcut availability is checked when you save."),
         ["NoNumber"] = ("빈 숫자가 없습니다. 순환 단축키를 먼저 변경하세요.", "No free number keys. Change the cycle shortcut first."),
         ["BadSettings"] = ("설정 값이 올바르지 않습니다.", "Invalid settings."),
-        ["Limit"] = ("출력 장치를 1~9개 선택하세요.", "Choose 1 to 9 outputs."),
+        ["Limit"] = ("출력 장치를 1~9개 선택하거나 마이크 프로필을 추가하세요.", "Choose 1 to 9 outputs or add a microphone profile."),
         ["KeyRequired"] = ("조합키와 마지막 키를 선택하세요.", "Choose at least one modifier and a key."),
         ["Duplicate"] = ("{0} 단축키가 겹칩니다. 다른 키를 선택하세요.", "{0} is already assigned. Choose another shortcut."),
         ["BadDevices"] = ("장치 목록을 확인하세요.", "Check the list of devices."),

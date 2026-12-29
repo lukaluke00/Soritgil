@@ -1,4 +1,4 @@
-﻿Soritgil v0.8.0  |  Windows 11 x64
+﻿Soritgil v0.9.0  |  Windows 11 x64
 Switch outputs and microphones with a shortcut or the tray menu. For
 example, send game audio to your headset's Game output, calls to Chat and
 your voice through a separate USB microphone.
@@ -18,7 +18,7 @@ Get started
 This version is unsigned. Windows may show a warning or block the app.
 Open PowerShell in the folder containing the ZIP and run
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.8.0-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.9.0-win-x64-*.zip
 
 Compare the hash with the entry for the same filename in SHA256SUMS.txt
 from a trusted source. If they differ or you can't verify the source,
@@ -26,16 +26,24 @@ don't run the app.
 
 1. Extract all files to a folder you plan to keep. Run Soritgil.exe and
    leave its filename unchanged.
-2. Select "Choose devices" and check 1 to 9 outputs in your preferred order.
-3. Select "Save to tray" to enable shortcuts and keep your current output.
-   Clicking a device name in settings switches immediately.
+2. Select "Choose devices" and check up to nine outputs in your preferred
+   order. To start without an output, select "Add profile", enter a name,
+   choose a microphone and select "Apply".
+3. Select "Save to tray" to enable shortcuts and keep your current outputs
+   and microphones. Clicking a device or profile name switches immediately.
 
 Switch outputs
 
   Ctrl + Alt + 1–9   Switch to the assigned output
   Ctrl + Alt + 0     Cycle through connected favorites
 
-Hover over the tray icon to see the current output, calls and next output.
+With no favorite outputs, Soritgil skips registration of output and output
+cycle shortcuts. You can still use microphone profiles and restore shortcuts.
+
+Hover over the tray icon to see your Windows outputs and microphones,
+the next output and the next profile. Settings also shows your default and
+communications microphones. If both use the same device, it appears on one
+line. Individual apps may use different devices.
 Left- or right-click for the menu. Check the hidden icons on the taskbar if
 you can't see Soritgil. Launching the app again also opens settings.
 
@@ -59,8 +67,14 @@ If Windows or another app changed a required default or a required device
 disconnected, Soritgil leaves your current settings in place.
 
 When restore is unavailable, settings and the tray menu explain why. In
-settings, press Tab to focus the explanation. If Soritgil can't read the
-volume, retry once it can read the volume on the same device again.
+settings, press Tab to focus the explanation. If Soritgil temporarily
+cannot read devices when you open the tray menu, it keeps your restore
+history. Retry once the devices and volume are readable again.
+
+If Soritgil temporarily loses access to device information during a
+microphone switch, it retries recovery. If it cannot verify the result,
+check your outputs and microphones in Windows Settings under System > Sound
+before starting a call.
 
 The restore shortcut starts unassigned. Select "No shortcut" next to the
 restore button in settings, enable "Assign a shortcut", choose a combination
@@ -72,8 +86,8 @@ Audio profiles
 1. Select "Add profile" and enter a unique name.
 2. Choose at least one device to change. You can set playback output,
    communications output, default microphone and communications microphone
-   separately. A new profile starts with a playback device selected. To
-   switch only microphones, select "Keep current" for both outputs.
+   separately. A playback device is selected if available. To switch only
+   microphones, select "Keep current" for both outputs.
 3. Optionally select "Assign a shortcut". Select "Apply", then "Save to tray"
    to use the profile from the tray menu or with its shortcut.
 
@@ -86,10 +100,14 @@ Audio profiles
   Picking a default microphone for the first time selects "Same as default
   microphone". Clear the checkbox to keep the current communications
   microphone or choose another one.
-• "Add from current outputs" fills in only the current playback and
-  communications outputs. Both must be connected, and Windows must use the
-  same device for console and multimedia playback. Profiles from older
-  versions leave microphones alone until you choose to change them.
+• "Add from current outputs" copies the playback and communications outputs.
+  Both must be connected, and Windows must use the same device for console
+  and multimedia playback.
+• Select "Include current microphones" in that editor to copy the default
+  and communications microphones separately, even if both use the same
+  device. This option starts off. If Soritgil cannot read the microphones
+  or the default and multimedia inputs differ, the editor explains why it
+  copied only the outputs.
 
 Profiles use their own choices regardless of "Also switch the communications
 output". Soritgil never records audio or changes microphone volume or mute.
@@ -101,10 +119,15 @@ Click a profile name in settings to run it immediately. This also applies to
 unsaved profiles in the "Tray menu" preview. To delete a profile, click the
 trash icon and confirm.
 
-Select "Next profile" in settings or the tray menu to cycle through available
-profiles in list order. The shortcut starts unassigned. In settings, select
+Check "Next profile" in settings or the tray menu to preview the next
+profile and device changes. In the Compact layout, hover over the button
+for details. Select it to cycle through available profiles in list order.
+When there is no next profile, the button is disabled and the app explains why.
+If the preview changes before you click, check the new preview and try again.
+
+The shortcut starts unassigned. In settings, select
 "No shortcut" next to "Next profile", enable "Assign a shortcut", choose a
-combination and save. Ctrl + Alt + 0 still cycles through individual outputs.
+combination and save.
 
 Playback volume
 
@@ -141,10 +164,24 @@ why and reports the outcome of any recovery attempt. Choose 1.1, 2.5
 (default) or 5 seconds, or turn notifications off. With notifications on,
 errors stay visible for at least 3.5 seconds.
 
-Choose Korean or English at the top of the window. To rename a device in
-Soritgil, select "Alias", enter a name and select "Apply". Removing a device
-from favorites keeps its alias. Clear the field and select "Apply" to remove
-the alias. Select "Save to tray" to keep your edits or "Cancel" to discard them.
+Choose Korean or English at the top of the window.
+
+Name microphones and replace disconnected devices
+
+Open "Manage devices" and use "Microphone aliases" to give each microphone
+a short name. Numbers distinguish microphones with identical names. For
+outputs, select "Alias" next to the device in settings. Aliases are local to
+Soritgil. Clear a field to restore the original label. Select "Apply", then
+"Save to tray" to keep your edits.
+
+1. In "Manage devices", choose a disconnected "Saved device", then a
+   "New device" of the same type. You can replace an output with another
+   output or a microphone with another microphone.
+2. Review the profiles, roles, aliases and shortcuts under "Affected settings".
+   Profiles that use the replacement as their playback output reset to "Keep
+   current volume". Edit each profile to set a new level if needed.
+3. Select "Apply", then "Save to tray". Your Windows outputs and microphones
+   stay active.
 
 Startup
 
@@ -193,8 +230,8 @@ If a shortcut is in use at startup, Soritgil opens settings and lists
 combination in the other app, then select "Retry shortcuts" to try the saved
 combinations again. If the conflict persists, choose another shortcut and save.
 
-If a device appears disconnected after a driver change, select it again under
-"Choose devices". If switching fails after a Windows update, check your
+If a device appears disconnected after a driver change, select a replacement
+in "Manage devices". If switching fails after a Windows update, check your
 outputs and microphones in Windows Settings under System > Sound.
 
 When reporting a problem, include the app version and edition, Windows

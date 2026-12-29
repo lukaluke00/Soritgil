@@ -18,7 +18,7 @@ internal partial class MainWindow
             editor.Owner = this;
             if (editor.ShowDialog() != true) return;
             Draft = editor.Result;
-            RenderProfiles();
+            RenderRows();
             Inform(T("ProfileChanged"));
         }
         catch (Exception ex) { Inform(ex.Message, true); }
@@ -29,15 +29,27 @@ internal partial class MainWindow
         var dialog = new RemoveProfileDialog(Draft, index) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         Draft = dialog.Result;
-        RenderProfiles();
+        RenderRows();
         Inform(T("ProfileChanged"));
     }
 
     private EndpointLevel? profileLevel;
+    internal ProfilePreview NextProfile { get; private set; }
+    private void UpdateProfileCycle()
+    {
+        var next = NextProfile = profileCycle.Preview(Draft, state, profileLevel);
+        ProfileCycleButton.IsEnabled = next.Target != null;
+        ProfileCycleDetail.Text = Draft.Compact && next.Target != null ? next.Target.Name : next.Text;
+        ProfileCycleDetail.Visibility = Draft.Profiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ProfileCycleButton.ToolTip = next.Text;
+        AutomationProperties.SetHelpText(ProfileCycleButton, next.Text);
+        AutomationProperties.SetHelpText(ProfileCycleKey, next.Text);
+    }
     private void RenderProfiles()
     {
-        ProfileCycleButton.IsEnabled = Draft.Profiles.Any(profile => profile.Available(state));
+        Save.IsEnabled = SettingsEditor.IsEnabled && Draft.HasSetup;
         profileLevel = history.MatchingLevel(Draft, state);
+        UpdateProfileCycle();
         ProfileList.Children.Clear();
         if (Draft.Profiles.Count == 0)
         {

@@ -74,35 +74,58 @@ internal static partial class Switcher
 
         // Keep system exception details out of user-facing messages.
         string cause = error != null ? "WindowsSwitchFailed" : target.Connected(state) ? "VerifyFailed" : "LostDevice";
-        bool restored = false;
-        try { Restore(audio, before, External); restored = true; } catch { /* report the partial failure below */ }
-        throw new InvalidOperationException(T(cause) + " " + T(restored ? "FailedRestored" : "Failed"), error);
+        string recovery;
+        try { Restore(audio, before, External); recovery = "FailedRestored"; }
+        catch (RecoveryReadFailure) { recovery = "RecoveryUnverified"; }
+        catch { recovery = "Failed"; }
+        throw new InvalidOperationException(T(cause) + " " + T(recovery), error);
     }
+
+    private sealed class RecoveryReadFailure(Exception error) : InvalidOperationException(T("RecoveryUnverified"), error) { }
+
     public static void Restore(IAudio audio, Snapshot before, Func<Role, string, bool>? external = null)
     {
+        // Share a short retry budget across all roles. Retry the read for the same
+        // role, never a write or a restoration based on a stale snapshot.
+        int retries = 3;
+        Snapshot ReadCurrent()
+        {
+            while (true)
+            {
+                try
+                {
+                    var current = audio.Read();
+                    if (ReferenceEquals(current, Snapshot.Empty)) throw new InvalidOperationException();
+                    return current;
+                }
+                catch (Exception ex)
+                {
+                    if (retries-- <= 0) throw new RecoveryReadFailure(ex);
+                    Thread.Sleep(25);
+                }
+            }
+        }
+
         var roles = Enum.GetValues<Role>();
         var preserve = new Dictionary<Role, string>();
         string? restoredConsole = null;
         foreach (var role in roles)
         {
-            try
-            {
-                var current = audio.Read();
-                // Capture other apps' choices before restoring console, which may
-                // otherwise drag a new communications default back with it.
-                if (external != null)
-                    foreach (var other in roles)
-                        if (current[other] is { } value && value != restoredConsole && external(other, value))
-                            preserve[other] = value;
-                var id = preserve.GetValueOrDefault(role) ?? before[role];
-                if (id == null || current[role] == id || current.Find(id) == null) continue;
-                if (role == Role.Console) restoredConsole = id;
-                audio.Set(role, id);
-            }
+            var current = ReadCurrent();
+            // Capture other apps' choices before restoring console, which may
+            // otherwise drag a new communications default back with it.
+            if (external != null)
+                foreach (var other in roles)
+                    if (current[other] is { } value && value != restoredConsole && external(other, value))
+                        preserve[other] = value;
+            var id = preserve.GetValueOrDefault(role) ?? before[role];
+            if (id == null || current[role] == id || current.Find(id) == null) continue;
+            if (role == Role.Console) restoredConsole = id;
+            try { audio.Set(role, id); }
             catch { /* attempt remaining roles even when one disappeared */ }
         }
-        var final = audio.Read();
-        for (int n = 0; n < 5 && before.Route != final.Route; n++) { Thread.Sleep(35); final = audio.Read(); }
+        var final = ReadCurrent();
+        for (int n = 0; n < 5 && before.Route != final.Route; n++) { Thread.Sleep(35); final = ReadCurrent(); }
         if (before.Route != final.Route || !before.Route.Connected(final)) throw new InvalidOperationException(T("RestoreFailed"));
     }
 }

@@ -12,9 +12,20 @@
         <TextBlock x:Name="Message" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Sub}"/>
       </DockPanel>
     </Border>
-    <DockPanel DockPanel.Dock="Bottom" Margin="24,12,24,15">
-      <TextBlock Text="{DynamicResource Lang.Current}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="0,0,11,0"/>
-      <TextBlock x:Name="Current" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"/>
+    <DockPanel DockPanel.Dock="Bottom" Margin="24,10,18,11">
+      <Button x:Name="ManageDevices" DockPanel.Dock="Right" Style="{DynamicResource Link}" Margin="9,0,0,0"
+              ToolTip="{DynamicResource Lang.ManageHint}" AutomationProperties.HelpText="{DynamicResource Lang.ManageHint}"
+              Content="{DynamicResource Lang.DeviceManager}"/>
+      <StackPanel VerticalAlignment="Center">
+        <DockPanel x:Name="OutputStatus">
+          <TextBlock Text="{DynamicResource Lang.Current}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="0,0,11,0"/>
+          <TextBlock x:Name="Current" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"/>
+        </DockPanel>
+        <DockPanel Margin="0,3,0,0">
+          <TextBlock x:Name="InputCaption" FontSize="12" Foreground="{DynamicResource Sub}" Margin="0,0,11,0"/>
+          <TextBlock x:Name="CurrentInputs" TextTrimming="CharacterEllipsis" FontSize="12" FontWeight="SemiBold"/>
+        </DockPanel>
+      </StackPanel>
     </DockPanel>
     <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="23,16,23,0">
@@ -102,7 +113,10 @@
                         ToolTip="{DynamicResource Lang.ProfileCycleHint}" AutomationProperties.HelpText="{DynamicResource Lang.ProfileCycleHint}">
                   <DockPanel>
                     <TextBlock x:Name="ProfileCycleIcon" Text="&#xE8EE;" FontFamily="Segoe Fluent Icons" FontSize="19" Margin="1,0,13,0"/>
-                    <TextBlock x:Name="ProfileCycleLabel" Text="{DynamicResource Lang.ProfileCycle}" TextWrapping="Wrap"/>
+                    <StackPanel>
+                      <TextBlock x:Name="ProfileCycleLabel" Text="{DynamicResource Lang.ProfileCycle}" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="ProfileCycleDetail" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Sub}"/>
+                    </StackPanel>
                   </DockPanel>
                 </Button>
               </DockPanel>

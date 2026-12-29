@@ -21,6 +21,7 @@ internal partial class MainWindow : Window
     internal Action<Preferences>? OnCycleProfile;
     internal Action<Preferences>? OnUndo;
     private readonly RouteHistory history;
+    private readonly ProfileCycle profileCycle;
     internal ShortcutDialog? Editing;
     private bool translating;
     private readonly bool firstRun;
@@ -28,9 +29,10 @@ internal partial class MainWindow : Window
     internal bool InDialog => OwnedWindows.Count > 0;
 
     internal MainWindow(IAudio audio, Preferences initial, Snapshot initialState, bool first = false, LoginState loginState = default,
-        RouteHistory? history = null)
+        RouteHistory? history = null, ProfileCycle? profileCycle = null)
     {
         this.history = history ?? new RouteHistory();
+        this.profileCycle = profileCycle ?? new ProfileCycle();
         this.audio = audio; state = initialState; Draft = initial;
         this.loginState = loginState;
         firstRun = first;
@@ -72,6 +74,7 @@ internal partial class MainWindow : Window
         Preview.Click += (_, _) => OnPreview?.Invoke(Draft, state);
         Tray.Click += (_, _) => OnTray?.Invoke(Draft, state);
         Pick.Click += (_, _) => PickDevices();
+        ManageDevices.Click += (_, _) => OpenDeviceManager();
         AddProfile.Click += (_, _) => EditProfile(-1);
         CaptureProfile.Click += (_, _) => EditProfile(-1, true);
         ProfileCycleKey.Click += (_, _) => Edit(ShortcutDialog.ProfileCycleTarget);
@@ -82,7 +85,8 @@ internal partial class MainWindow : Window
         refresh.Tick += (_, _) =>
         {
             if (!IsVisible || InDialog || WindowState == WindowState.Minimized) return;
-            try { UpdateState(audio.Read()); } catch { Inform(T("RefreshError"), true); }
+            try { UpdateState(audio.Read()); }
+            catch { UpdateState(Snapshot.Empty); Inform(T("RefreshError"), true); }
         };
         Loaded += (_, _) => refresh.Start();
         Closed += (_, _) => refresh.Stop();
@@ -105,7 +109,7 @@ internal partial class MainWindow : Window
             Alerts.SelectedIndex = (int)Draft.Notification;
             Duration.ItemsSource = new[] { T("Short"), T("Normal"), T("Long") };
             Duration.SelectedIndex = (int)Draft.Duration;
-            Inform(T(firstRun ? "First" : "Ready"));
+            Inform(T(firstRun ? Draft.Slots.Count == 0 && state.Inputs.Length > 0 ? "InputFirst" : "First" : "Ready"));
         }
         finally { translating = false; }
     }
@@ -115,8 +119,8 @@ internal partial class MainWindow : Window
     }
     internal void SetEditingEnabled(bool enabled)
     {
-        SettingsEditor.IsEnabled = LoginJump.IsEnabled = Tray.IsEnabled = enabled;
-        Save.IsEnabled = enabled && Draft.Slots.Count != 0;
+        SettingsEditor.IsEnabled = LoginJump.IsEnabled = Tray.IsEnabled = ManageDevices.IsEnabled = enabled;
+        Save.IsEnabled = enabled && Draft.HasSetup;
     }
     private void UpdateLogin()
     {
@@ -160,10 +164,11 @@ internal partial class MainWindow : Window
     }
     internal void UpdateState(Snapshot next)
     {
-        if (state.Same(next))
+        if (state.Same(next) && ReferenceEquals(state, Snapshot.Empty) == ReferenceEquals(next, Snapshot.Empty))
         {
             UpdateUndo(next);
             if (profileLevel != history.MatchingLevel(Draft, next)) RenderProfiles();
+            else UpdateProfileCycle();
             return;
         }
         state = next; RenderRows();
@@ -212,6 +217,26 @@ internal partial class MainWindow : Window
         }
         catch (Exception ex) { Inform(ex.Message, true); }
     }
+    private void OpenDeviceManager()
+    {
+        try
+        {
+            UpdateState(audio.Read());
+            var dialog = new DeviceManagerDialog(Draft, state) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            if (dialog.Replacing)
+            {
+                var current = audio.Read();
+                UpdateState(current);
+                Draft = dialog.Confirm(current);
+            }
+            else Draft = dialog.Result;
+            RenderRows();
+            Inform(T("ProfileChanged"));
+        }
+        catch (InvalidDataException ex) { Inform(ex.Message, true); }
+        catch { Inform(T("RefreshError"), true); }
+    }
     private void EditAlias(Output device)
     {
         var dialog = new AliasDialog(Draft, device) { Owner = this };
@@ -259,16 +284,25 @@ internal partial class MainWindow : Window
             if (d.Id == state.Console) sub += " · " + T("InUse");
             AddRow(i++, d, sub, slot.Hotkey, offline);
         }
-        if (i == 0) List.Children.Add(new TextBlock { Text = T("Empty"), Margin = new(15) });
-        AddRow(-1, null, T("Order"), Draft.Cycle, false);
+        if (i == 0)
+            List.Children.Add(new TextBlock { Text = T(Draft.HasSetup ? "InputSetup" : state.Inputs.Length > 0 ? "InputFirst" : "Empty"),
+                Margin = new(15), TextWrapping = TextWrapping.Wrap });
+        else AddRow(-1, null, T("Order"), Draft.Cycle, false);
         RenderProfiles();
         string NameFor(string? id) => state.Find(id) is { } item ? Draft.Display(item) : T("None");
         Current.Text = NameFor(state.Console) + "      ·      " + T("Calls") + "   " + NameFor(state.Calls);
         Current.ToolTip = Current.Text;
-        Save.IsEnabled = SettingsEditor.IsEnabled && Draft.Slots.Count != 0;
+        OutputStatus.Visibility = state.Devices.Length == 0 && i == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var inputs = Draft.InputDetails(state).ToArray();
+        InputCaption.Text = inputs[0].Label;
+        CurrentInputs.Text = string.Join("      ·      ", inputs.Select((entry, index) =>
+            index == 0 ? entry.Value : entry.Label + "   " + entry.Value));
+        CurrentInputs.ToolTip = string.Join("\n", inputs.Select(entry => entry.Label + " · " + entry.Value));
+        AutomationProperties.SetName(CurrentInputs, (string)CurrentInputs.ToolTip);
         Common.IsEnabled = Draft.Slots.Count != 0;
-        CaptureProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
-        AddProfile.IsEnabled = Draft.Slots.Count != 0 && (state.Devices.Length != 0 || state.Inputs.Length != 0);
+        Link.IsEnabled = Draft.Slots.Count != 0;
+        CaptureProfile.IsEnabled = state.Devices.Length != 0 && Draft.HasSetup;
+        AddProfile.IsEnabled = state.Devices.Length != 0 || state.Inputs.Length != 0;
     }
     private void AddRow(int index, Output? d, string detail, Shortcut key, bool offline)
     {

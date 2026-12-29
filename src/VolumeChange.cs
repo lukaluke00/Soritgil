@@ -61,8 +61,8 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
         {
             // Switcher handles its own routing failures. A subsequent volume
             // failure must also roll back a completed route, unless it changed externally.
-            bool routeOk = true, volumeOk = true;
-            if (routed) routeOk = Switcher.RestoreBoth(audio, before, target, inputs);
+            var recovery = routed ? Switcher.RecoverProfile(audio, before, target, inputs) : null;
+            bool volumeOk = true;
             if (attempted)
             {
                 try
@@ -78,7 +78,7 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
                 catch { volumeOk = false; }
             }
             string error = switching ? ex.Message : T("VolumeFailed");
-            if (routed) error += " " + T(!routeOk ? "Failed" : inputs == null ? "FailedRestored" : "AudioRetained");
+            if (recovery != null) error += " " + recovery;
             if (!volumeOk) error += " " + T("VolumeRecoveryFailed");
             throw new InvalidOperationException(error, ex);
         }

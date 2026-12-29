@@ -25,11 +25,11 @@ internal abstract class Editor : Window
         DockPanel.SetDock(Status, Dock.Bottom); Body.Children.Add(Status);
         Content = Body;
     }
-    protected void Validate(Func<Preferences> create, string info)
+    protected void Validate(Func<Preferences> create, string info, bool allowEmpty = false)
     {
         try
         {
-            var next = create(); next.Bindings(); Result = next;
+            var next = create(); next.Bindings(allowEmpty); Result = next;
             Accept.IsEnabled = true; Status.Text = info; Status.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
         }
         catch (Exception ex) { Accept.IsEnabled = false; Status.Text = ex.Message; Status.SetResourceReference(TextBlock.ForegroundProperty, "Danger"); }
@@ -78,7 +78,7 @@ internal sealed class DeviceDialog : Editor
     private void Check()
     {
         foreach (CheckBox box in Choices.Children) box.IsEnabled = selected.Count < 9 || box.IsChecked == true;
-        Validate(() => initial.WithDevices(selected), T("Count", selected.Count));
+        Validate(() => initial.WithDevices(selected), selected.Count == 0 ? T("InputSetup") : T("Count", selected.Count));
     }
 }
 

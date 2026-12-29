@@ -23,6 +23,8 @@ internal sealed class TrayIcon : IDisposable
     public event Action? Leave;
     public event Action? Refresh;
     internal Func<Point> Pointer { get; set; } = () => Cursor.Position;
+    internal Func<bool> MouseDown { get; set; } = () => System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None;
+    internal bool Hovering => over && !disposed;
     internal IntPtr Handle => window.Handle;
     internal TrayIcon()
     {
@@ -107,7 +109,7 @@ internal sealed class TrayIcon : IDisposable
     }
     private void Tick()
     {
-        if (System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None)
+        if (MouseDown())
         {
             StopHover();
             return;

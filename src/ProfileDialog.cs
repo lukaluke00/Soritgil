@@ -13,6 +13,7 @@ internal sealed class ProfileDialog : Editor
     internal readonly ComboBox PlaybackChoice = OutputPicker(), CallsChoice = OutputPicker();
     internal readonly ComboBox MicrophoneChoice = OutputPicker(), CallsMicrophoneChoice = OutputPicker();
     internal readonly CheckBox LinkMicrophone = new() { Content = T("SameAsMic") };
+    internal readonly CheckBox? IncludeMicrophones;
     internal readonly Button? UseGameChat;
     private const int InitialPercent = 30;
     internal readonly ComboBox VolumeChoice = new() { MinHeight = 34 };
@@ -33,14 +34,24 @@ internal sealed class ProfileDialog : Editor
         if (state.Console != state.Media)
             throw new InvalidOperationException(T("CaptureSplit"));
 
-        var dialog = new ProfileDialog(prefs, state, -1) { Title = T("CaptureProfile") };
+        var dialog = new ProfileDialog(prefs, state, -1, capture: true);
         dialog.PlaybackChoice.SelectedValue = state.Console;
         dialog.CallsChoice.SelectedValue = state.Calls;
         return dialog;
     }
 
-    internal ProfileDialog(Preferences prefs, Snapshot state, int index)
-        : base(T(index == -1 ? "AddProfile" : "EditProfile"), prefs)
+    private static string? CaptureInputReason(Snapshot state)
+    {
+        if (state.InputReadFailed) return T("CaptureInputReadFailed");
+        var route = state.InputRoute;
+        if (!route.Complete || !route.Connected(state.ForInput())) return T("CaptureInputMissing");
+        return route.Console != route.Media ? T("CaptureInputSplit") : null;
+    }
+
+    internal ProfileDialog(Preferences prefs, Snapshot state, int index) : this(prefs, state, index, false) { }
+
+    private ProfileDialog(Preferences prefs, Snapshot state, int index, bool capture)
+        : base(T(capture ? "CaptureProfile" : index == -1 ? "AddProfile" : "EditProfile"), prefs)
     {
         Width = 530;
         SizeToContent = SizeToContent.Height;
@@ -69,8 +80,9 @@ internal sealed class ProfileDialog : Editor
         Field(T("ProfilePlayback"), PlaybackChoice);
         Field(T("ProfileCalls"), CallsChoice);
 
-        var initialOutput = profile == null ? state.Find(state.Console) ?? state.Devices.FirstOrDefault() : profile.Playback;
-        var outputs = Populate(prefs, state.Devices, initialOutput, profile?.Calls, PlaybackChoice, CallsChoice);
+        var initialOutput = profile == null && prefs.Slots.Count > 0
+            ? state.Find(state.Console) ?? state.Devices.FirstOrDefault() : profile?.Playback;
+        var outputs = Populate(prefs, state, initialOutput, profile?.Calls, PlaybackChoice, CallsChoice);
         if (profile?.LinkPlayback == true) CallsChoice.SelectedIndex = 1;
 
         var suggestion = GameChatSuggestion.Find(state.Devices);
@@ -90,15 +102,24 @@ internal sealed class ProfileDialog : Editor
             root.Children.Add(UseGameChat);
         }
 
-        Field(T("Microphone"), MicrophoneChoice);
-        Field(T("CallsMicrophone"), CallsMicrophoneChoice, LinkMicrophone);
-        var inputs = Populate(prefs, state.Inputs, profile?.Microphone, profile?.CallsMicrophone,
-            MicrophoneChoice, CallsMicrophoneChoice, input: true, readFailed: state.InputReadFailed);
-        LinkMicrophone.IsChecked = profile?.LinkMicrophone == true;
-        if (state.InputReadFailed)
+        string? inputWarning = state.InputReadFailed ? T("InputReadFailed") : null;
+        if (capture)
         {
-            var warning = Text(T("InputReadFailed"), "Sub", 12);
+            inputWarning = CaptureInputReason(state);
+            IncludeMicrophones = new CheckBox { Content = T("CaptureInputs"), IsEnabled = inputWarning == null };
+            if (inputWarning != null) AutomationProperties.SetHelpText(IncludeMicrophones, inputWarning);
+        }
+        Field(T("Microphone"), MicrophoneChoice, IncludeMicrophones);
+        Field(T("CallsMicrophone"), CallsMicrophoneChoice, LinkMicrophone);
+        var inputs = Populate(prefs, state, profile?.Microphone, profile?.CallsMicrophone,
+            MicrophoneChoice, CallsMicrophoneChoice, input: true);
+        LinkMicrophone.IsChecked = profile?.LinkMicrophone == true;
+        if (inputWarning != null)
+        {
+            var warning = Text(inputWarning, "Sub", 12);
             warning.TextWrapping = TextWrapping.Wrap;
+            warning.Focusable = true;
+            AutomationProperties.SetName(warning, inputWarning);
             warning.Margin = new(0, 4, 0, 0);
             root.Children.Add(warning);
         }
@@ -127,7 +148,8 @@ internal sealed class ProfileDialog : Editor
         UseShortcut.IsChecked = profile?.Hotkey != null;
         root.Children.Add(UseShortcut);
         var keys = new WrapPanel();
-        var used = prefs.Bindings();
+        // On first run the first microphone profile can be the only saved action.
+        var used = prefs.Bindings(allowEmpty: true);
         var shortcut = profile?.Hotkey ?? Shortcut.Keys.Where(k => k >= Key.F1 && k <= Key.F11)
             .Select(k => new Shortcut(prefs.Common, k))
             .FirstOrDefault(k => !used.ContainsKey(k), new Shortcut(prefs.Common, Key.F1));
@@ -214,6 +236,48 @@ internal sealed class ProfileDialog : Editor
         CallsMicrophoneChoice.SelectionChanged += LinkChanged;
         LinkMicrophone.Checked += LinkChanged;
         LinkMicrophone.Unchecked += LinkChanged;
+        if (IncludeMicrophones is { IsEnabled: true } include)
+        {
+            bool applying = false;
+            var previous = (Main: 0, Calls: 0, Link: false, Suggest: true);
+            void ToggleInputs(object sender, RoutedEventArgs e)
+            {
+                if (applying) return;
+                applying = true;
+                if (include.IsChecked == true)
+                {
+                    // Capture both IDs explicitly even if they happen to be the same.
+                    previous = (MicrophoneChoice.SelectedIndex, CallsMicrophoneChoice.SelectedIndex,
+                        LinkMicrophone.IsChecked == true, suggestLink);
+                    suggestLink = false;
+                    LinkMicrophone.IsChecked = false;
+                    MicrophoneChoice.SelectedValue = state.InputRoute.Console;
+                    CallsMicrophoneChoice.SelectedValue = state.InputRoute.Calls;
+                }
+                else
+                {
+                    MicrophoneChoice.SelectedIndex = previous.Main;
+                    CallsMicrophoneChoice.SelectedIndex = previous.Calls;
+                    LinkMicrophone.IsChecked = previous.Link;
+                    suggestLink = previous.Suggest;
+                }
+                applying = false;
+            }
+            void Edited(object sender, RoutedEventArgs e)
+            {
+                if (applying || include.IsChecked != true) return;
+                // A manual edit takes precedence over restoring the previous selections.
+                applying = true;
+                include.IsChecked = false;
+                applying = false;
+            }
+            include.Checked += ToggleInputs;
+            include.Unchecked += ToggleInputs;
+            MicrophoneChoice.SelectionChanged += Edited;
+            CallsMicrophoneChoice.SelectionChanged += Edited;
+            LinkMicrophone.Checked += Edited;
+            LinkMicrophone.Unchecked += Edited;
+        }
         VolumeSlider.ValueChanged += (_, _) => Check();
         foreach (var picker in new[] { VolumeChoice, CallsChoice, KeyList })
             picker.SelectionChanged += (_, _) => Check();
@@ -243,9 +307,10 @@ internal sealed class ProfileDialog : Editor
     private static ComboBox OutputPicker() => new() { MinHeight = 34, SelectedValuePath = nameof(ComboBoxItem.Tag) };
 
     // Only offer endpoints of the correct direction. Keep disconnected choices editable by ID.
-    private static Output[] Populate(Preferences prefs, Output[] live, Output? primary, Output? calls,
-        ComboBox mainPicker, ComboBox callsPicker, bool input = false, bool readFailed = false)
+    private static Output[] Populate(Preferences prefs, Snapshot state, Output? primary, Output? calls,
+        ComboBox mainPicker, ComboBox callsPicker, bool input = false)
     {
+        var live = input ? state.Inputs : state.Devices;
         var devices = live.Concat(new[] { primary, calls }.OfType<Output>()).DistinctBy(d => d.Id).ToArray();
         var pickers = new[] { mainPicker, callsPicker };
         foreach (var picker in pickers)
@@ -253,10 +318,11 @@ internal sealed class ProfileDialog : Editor
         if (!input) callsPicker.Items.Add(new ComboBoxItem { Content = T("SameAsPlayback") });
         foreach (var device in devices)
         {
-            var label = prefs.Aliases.TryGetValue(device.Id, out var alias) ? $"{alias}  ·  {device.Name}" : device.Name;
-            if (devices.Count(d => d.Name == device.Name) > 1)
+            var label = input ? prefs.InputName(state, device.Id, device) : prefs.Aliases.GetValueOrDefault(device.Id) ?? device.Name;
+            if (prefs.Aliases.ContainsKey(device.Id)) label += $"  ·  {device.Name}";
+            if (!input && devices.Count(d => d.Name == device.Name) > 1)
                 label = $"{device.Id[^Math.Min(9, device.Id.Length)..].TrimEnd('}')} · {label}";
-            if (!readFailed && !live.Any(d => d.Id == device.Id)) label = $"({T("Offline")}) {label}";
+            if (!(input && state.InputReadFailed) && !live.Any(d => d.Id == device.Id)) label = $"({T("Offline")}) {label}";
             foreach (var picker in pickers)
                 picker.Items.Add(new ComboBoxItem { Content = label, Tag = device.Id, ToolTip = device.Name + "\n" + device.Id });
         }

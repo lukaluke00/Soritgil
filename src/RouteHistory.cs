@@ -77,7 +77,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
 
     internal void Observe(Snapshot current)
     {
-        if (last is not { } entry) return;
+        if (ReferenceEquals(current, Snapshot.Empty) || last is not { } entry) return;
         if (entry.TracksOutputs && entry.After != current.Route ||
             entry.AfterInputs is { } applied && !current.InputReadFailed && current.InputRoute.Complete &&
             applied != current.InputRoute) Clear("UndoChanged");
@@ -85,6 +85,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
 
     internal string? UnavailableReason(Snapshot current)
     {
+        if (ReferenceEquals(current, Snapshot.Empty)) return T("RefreshError");
         Observe(current);
         if (last is not { } entry) return T(emptyReason);
         if (entry.TracksOutputs && (!entry.Before.Connected(current) || !entry.After.Connected(current))) return T("UndoUnavailable");
@@ -115,7 +116,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         }
         if (entry.BeforeInputs is { } inputs)
         {
-            string Mic(string? id) => current.FindInput(id)?.Name ?? T("None");
+            string Mic(string? id) => prefs.InputName(current, id);
             parts.Add(T("InputSummary", Mic(inputs.Console), Mic(inputs.Calls)));
             if (inputs.Media != inputs.Console) parts.Add(T("MediaInput") + " · " + Mic(inputs.Media));
         }
@@ -160,8 +161,9 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         }
         catch
         {
-            // Retry only when the failed attempt left the applied route intact.
-            try { Observe(audio.Read()); } catch { Clear("UndoUnavailable"); }
+            // The next undo also rechecks the route. A failed read alone is
+            // insufficient evidence that another app changed it.
+            try { Observe(audio.Read()); } catch { /* wait for a confirmed snapshot */ }
             throw;
         }
     }

@@ -11,7 +11,7 @@ internal static class Showcase
 
     internal static void Draw(Flyout card, bool ko, string name)
     {
-        const int width = 920, height = 300;
+        const int width = 920, height = 352;
         var root = new DrawingVisual();
         using (var dc = root.RenderOpen())
         {
@@ -43,10 +43,10 @@ internal static class Showcase
                 var line = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brush(color), 2);
                 dc.DrawText(line, new Point(x, y));
             }
-            dc.DrawImage(Theme.Mark, new Rect(52, 79, 62, 62));
-            Label(Lang.T("App"), ko ? 46 : 49, 130, ko ? 75 : 74, FontWeights.SemiBold, "#FFFFFF");
-            Label(ko ? "단축키 하나로 오디오 출력을 바꾸세요." : "Switch audio outputs with one shortcut.", 19, 53, 165, FontWeights.Medium, "#EDF3FF");
-            Label("Windows 11   /   x64", 14, 54, 201, FontWeights.Normal, "#B4C9FF");
+            dc.DrawImage(Theme.Mark, new Rect(52, 105, 62, 62));
+            Label(Lang.T("App"), ko ? 46 : 49, 130, ko ? 101 : 100, FontWeights.SemiBold, "#FFFFFF");
+            Label(ko ? "단축키 하나로 출력과 마이크를 바꾸세요." : "Switch outputs and mics with one shortcut.", 19, 53, 191, FontWeights.Medium, "#EDF3FF");
+            Label("Windows 11   /   x64", 14, 54, 227, FontWeights.Normal, "#B4C9FF");
             double x = width - 52 - card.ActualWidth, y = (height - card.ActualHeight) / 2;
             var target = new Rect(x, y, card.ActualWidth, card.ActualHeight);
             for (int i = 20; i > 0; i--)

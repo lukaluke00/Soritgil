@@ -53,13 +53,14 @@ internal static class Visual
                 new Output("chat", ko ? "헤드셋 이어폰(무선 헤드셋 - Chat)" : "Headset Earphone (Wireless Headset - Chat)")
             ], "speaker", "speaker", "chat")
             {
-                Inputs = [new("desk", ko ? "탁상 마이크" : "Desk mic"), new("headset", ko ? "헤드셋 마이크" : "Headset mic")],
+                Inputs = [new("desk", "USB Microphone"), new("headset", ko ? "헤드셋 마이크" : "Headset mic")],
                 InputRoute = new("headset", "headset", "headset")
             };
             var p = Preferences.Suggest(state)
                 .WithAlias("speaker", ko ? "데스크 스피커" : "Desk speakers")
                 .WithAlias("game", ko ? "게이밍 헤드셋" : "Gaming headset")
                 .WithAlias("chat", ko ? "음성 채팅" : "Voice chat")
+                .WithAlias("desk", ko ? "탁상 마이크" : "Desk mic")
                 with
             { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue,
                 UndoShortcut = new(ModifierKeys.Control | ModifierKeys.Alt, Key.Z) };
@@ -71,7 +72,11 @@ internal static class Visual
             var game = state with { Console = "game", Media = "game", InputRoute = new("desk", "desk", "desk") };
             var history = new RouteHistory();
             history.Record(game, state);
-            var main = new MainWindow(new Simulated(state), p, state, history: history);
+            var main = new MainWindow(new Simulated(state), p, state, history: history)
+            {
+                // Render a full offscreen settings example even on a short display.
+                MaxHeight = 1060, Height = 1060
+            };
             Snapshot(main, "main" + suffix);
             if (main.LayoutChoice.SelectedItem as string != (ko ? "표준" : "Standard"))
                 throw new InvalidOperationException("The standard layout label does not match the selected language.");
@@ -85,6 +90,16 @@ internal static class Visual
             Snapshot(alias, "alias" + suffix); alias.Close();
             var profile = new ProfileDialog(p, state, 0);
             Snapshot(profile, "profile" + suffix); profile.Close();
+            var capture = ProfileDialog.FromCurrent(p, state);
+            capture.NameInput.Text = ko ? "통화" : "Calls";
+            capture.IncludeMicrophones!.IsChecked = true;
+            Snapshot(capture, "capture" + suffix); capture.Close();
+            var disconnected = state with { Devices = [state.Devices[0], state.Devices[2],
+                new("replacement", ko ? "새 무선 헤드셋 - Game" : "New wireless headset - Game")] };
+            var manager = new DeviceManagerDialog(p, disconnected);
+            manager.SavedDevice.SelectedValue = "game";
+            manager.NewDevice.SelectedValue = "replacement";
+            Snapshot(manager, "manager" + suffix); manager.Close();
             var hover = Flyout.Hover(p, state);
             Snapshot(hover, "hover" + suffix);
             Showcase.Draw(hover, ko, "showcase" + suffix);

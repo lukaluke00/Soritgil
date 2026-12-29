@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/showcase-en.png" width="920" alt="Soritgil for Windows 11 — hover over the tray icon to see your speakers, call device and next output.">
+  <img src="docs/showcase-en.png" width="920" alt="The Soritgil tray card shows current outputs, microphones and the next profile.">
 </p>
 
 <p align="center">
@@ -9,32 +9,34 @@
 
 # Soritgil · 소릿길
 
-Switch Windows 11 outputs and microphones with a shortcut or from the tray. For example, send game audio to your headset’s Game output, calls to Chat and your voice through a USB microphone. A gaming profile can also lower playback volume if it exceeds 30%. When you finish, restore the previous devices and volume in one step.
+Switch Windows 11 outputs and microphones with a shortcut or from the tray. Save a gaming profile that sends game audio to your headset’s Game output, calls to Chat and your voice through a USB microphone. Hover over the tray icon to see your current microphone and what the next profile will change. When you finish, restore the previous devices and volume in one step.
 
 **Author** &nbsp; H.K. KIM · [@lukaluke00](https://github.com/lukaluke00)
 
-**[Download v0.8.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.8.0)** · Windows 11 x64 · C# · .NET 10 · WPF
+**[Download v0.9.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.9.0)** · Windows 11 x64 · C# · .NET 10 · WPF
 
 ## How switching works
 
 - [Output selection](core/Outputs.cs) runs independently of the WPF interface. Cycling skips disconnected favorites and keeps their place in the list.
 - [Windows audio routing](src/Audio.cs) reads console, multimedia and communications defaults for both playback and recording through Core Audio. Windows can change several roles together, so Soritgil checks the result and attempts to restore previous settings if a switch fails. The undocumented `IPolicyConfig` interface used to switch defaults may change with Windows updates.
 - [Input and output tests](tests/InputRoutingTests.cs) cover profile switching and restore. [Profile cycle tests](tests/ProfileCycleTests.cs) cover profiles that share devices, cycling order and shortcut conflicts.
-- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.8.0 passed 532 checks with simulated audio devices. All 14 generated UI previews matched the reference images. A separate [hardware check](#optional-hardware-checks) switched outputs and microphones together and verified that all six defaults were restored.
+- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.9.0 passed 623 checks with simulated audio devices. All 18 generated UI previews matched the reference images. A separate [hardware check](#optional-hardware-checks) switched outputs and microphones together and verified that all six defaults were restored.
 
 ## Get started
 
-**Terms for the executable.** For v0.8.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
+**Terms for the executable.** For v0.9.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
 
 **Source code.** You may view the code as a portfolio sample. For public repositories, the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) allow viewing and forking on GitHub. Beyond the rights granted by those terms and applicable law, using the source, modifying the program or distributing modified versions requires prior written permission under section 2. No additional open-source license is granted.
 
 **Running the packaged app**
 
-1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.8.0/Soritgil-0.8.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.8.0/Soritgil-0.8.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.8.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
-2. Select **Choose devices** and check up to nine outputs in the order you want to cycle through them. Give each one a short **Alias** if the Windows names look alike.
-3. Select **Save to tray**. This enables your shortcuts and leaves your current output in place. Clicking a device name switches immediately.
+1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/Soritgil-0.9.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/Soritgil-0.9.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
+2. Select **Choose devices** and check up to nine outputs in your preferred order. To start without an output, select **Add profile**, enter a name, choose a microphone and select **Apply**.
+3. Select **Save to tray** to enable shortcuts and keep your current outputs and microphones. Clicking a device or profile name in settings switches immediately.
 
-**Hover** over the tray icon to see the current output, calls, next output and cycle shortcut. **Left- or right-click** to pick an output or saved profile, open settings or exit. If the icon is hidden, open the taskbar overflow. Launching Soritgil again opens settings.
+**Hover** over the tray icon to see your Windows outputs and microphones, the next output and the next profile. Settings also shows your default and communications microphones. If both use the same device, it appears on one line. Individual apps may use different devices.
+
+**Left- or right-click** the icon to pick an output or saved profile, open settings or exit. If the icon is hidden, open the taskbar overflow. Launching Soritgil again opens settings.
 
 **Tray menu** in settings previews your unsaved edits. Selecting a device or profile there applies its output, microphone and volume changes immediately. **Cancel** leaves those changes in effect.
 
@@ -46,13 +48,15 @@ Soritgil remembers one change in memory, clears it on exit and writes no history
 
 If you adjust volume or mute after applying a profile, restore preserves those changes. If Windows or another app changed a required default or a required device disconnected, Soritgil leaves the current settings in place.
 
-When restore is unavailable, settings and the tray menu explain why. In settings, press Tab to focus the explanation. If Soritgil cannot read the device volume, it leaves the devices and volume alone. Retry before exiting the app once it can read the volume on the same device again.
+If Soritgil temporarily cannot read the device list when you open the tray menu, it keeps your restore history. Retry before exiting once the devices and volume are readable again. Settings and the tray menu explain why restore is unavailable. In settings, press Tab to focus the explanation.
+
+If Soritgil temporarily loses access to device information during a microphone switch, it retries recovery. If it cannot verify the result, check your outputs and microphones in Windows **Settings > System > Sound** before starting a call.
 
 To assign an optional shortcut, select **No shortcut** next to the restore button in settings, enable **Assign a shortcut**, choose a combination and save.
 
 ## Audio profiles
 
-Select **Add profile**, enter a name and choose at least one of four devices to change. A new profile starts with a playback device selected. Choose **Keep current** for any role you want to leave alone. You can pick connected devices outside your favorites.
+Select **Add profile**, enter a name and choose at least one of four devices to change. A new profile starts with a playback device selected if one is available. Choose **Keep current** for any role you want to leave alone. You can pick connected devices outside your favorites.
 
 | Example | Playback output | Communications output | Default microphone | Communications microphone |
 | --- | --- | --- | --- | --- |
@@ -62,7 +66,8 @@ Select **Add profile**, enter a name and choose at least one of four devices to 
 
 - **Separate Game and Chat outputs.** If Windows device names identify exactly one matching pair ending in ` - Game` and ` - Chat`, select the suggestion to fill in both outputs. The suggestion leaves microphones alone. You can also choose both devices manually.
 - **Same as playback** and **Same as default microphone** follow the default at the time you run the profile, including a new default set by that profile. If you haven’t made a separate choice for calls, picking a default microphone for the first time selects **Same as default microphone**. Clear the checkbox to keep the current communications microphone or choose another one.
-- **Add from current outputs** fills in only the current playback and communications outputs. Both must be connected, and Windows must use the same device for console and multimedia playback. Profiles from older versions leave microphones unchanged until you select a microphone setting.
+- **Add from current outputs** copies your playback and communications outputs. Both must be connected, and Windows must use the same device for console and multimedia playback.
+- Select [**Include current microphones**](docs/capture-en.png) in that editor to copy the default and communications microphones separately, even if both use the same device. This option starts off. If Soritgil cannot read the microphones or the default and multimedia inputs differ, the editor explains why it copied only the outputs.
 
 Give the profile a unique name and optionally select **Assign a shortcut**. **Apply** updates the draft. Select **Save to tray** to save the profile and enable its shortcut. [View the profile editor](docs/profile-en.png)
 
@@ -72,9 +77,11 @@ If a required device disconnects, Soritgil skips the entire profile. Reconnect t
 
 ### Cycle through profiles
 
-Select **Next profile** in settings or the tray menu to cycle through available profiles in list order, wrapping to the top after the last one.
+Hover over the tray icon to preview the next profile, device changes and any volume setting. You can also check **Next profile** in settings. In the **Compact** layout, hover over the button for details.
 
-Soritgil starts from the last profile you applied if it still matches the current devices and volume. Otherwise it starts from the first matching profile. With no match, Soritgil runs the first available profile. If only one profile is available and it already matches, nothing changes.
+Select **Next profile** to cycle through available profiles in list order. Soritgil checks the devices again before switching. If the preview has changed, Soritgil asks you to check again before it switches any devices. When there is no next profile, the button is disabled and the app explains why.
+
+Soritgil starts from the last profile you applied if it still matches the current devices and volume. Otherwise it starts from the first matching profile. With no match, Soritgil runs the first available profile.
 
 The profile cycle shortcut starts unassigned. Select **No shortcut** next to **Next profile**, enable **Assign a shortcut**, choose a key combination and save. This shortcut is independent of output cycling.
 
@@ -96,6 +103,16 @@ New profiles, including those created with **Add from current outputs**, and pro
 
 In settings, drag a row by its handle or use the up and down buttons within each list. Favorites and profiles each cycle in their own list order. Shortcuts stay with their devices and profiles. To delete a profile, click the trash icon and confirm. **Save to tray** keeps your changes. **Cancel** discards unsaved edits, including reordering and deletions. Output, microphone and volume changes you already applied stay in effect.
 
+### Name microphones and replace disconnected devices
+
+Open [**Manage devices**](docs/manager-en.png) and use **Microphone aliases** to give each microphone a short name. Numbers distinguish microphones with identical names. For outputs, select **Alias** next to the device in settings. Aliases are local to Soritgil. Clear a field to restore the original label.
+
+If you replace hardware or a driver update makes a device appear disconnected, you can update all affected profiles together.
+
+1. In **Manage devices**, choose a **Saved device**, then a **New device** of the same type. You can replace an output with another output or a microphone with another microphone.
+2. Review the profiles, device roles, aliases and shortcuts under **Affected settings**. Profiles that use the replacement as their playback output reset to **Keep current volume**. Edit each profile to set a new level if needed.
+3. Select **Apply**, then **Save to tray**. Your current Windows outputs and microphones stay active.
+
 ## Shortcuts
 
 | Default shortcut | Action |
@@ -104,6 +121,8 @@ In settings, drag a row by its handle or use the up and down buttons within each
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>0</kbd> | Cycle through connected favorites |
 | Unassigned | Cycle through available profiles |
 | Unassigned | Restore previous outputs, microphones or volume |
+
+When you have no favorite outputs, Soritgil skips registration of output and output cycle shortcuts. You can still use microphone profiles and restore shortcuts.
 
 Click a shortcut to rebind it. **Edit modifiers** changes only the output and output cycle shortcuts. Restore, direct profile and profile cycle shortcuts are independent. To change a profile shortcut, select **Edit**. Use one or more of Ctrl, Alt, Shift and Win with a number, numpad key, letter, F1–F11 or Space.
 
@@ -116,7 +135,6 @@ If a shortcut is in use at startup, Soritgil opens settings and lists **Unavaila
   <a href="docs/compact-en.png"><img src="docs/compact-en.png" width="45%" alt="Compact layout in light mode with a teal accent"></a>
 </p>
 
-- **Aliases** are local to Soritgil. Clear the field to restore the original label. Removing and reselecting the same device ID keeps the alias.
 - **Calls** stay on the current Windows communications output by default. Enable **Also switch the communications output** to move calls when switching or cycling through individual devices. Microphones and app-specific device choices stay unchanged.
 - **Layout** offers **Standard** and **Compact** views. The theme and accent color follow Windows by default, or you can choose them yourself.
 - **[Switch notifications](docs/alert-en.png)** show the playback and communications outputs that Windows confirmed. Profiles with microphone settings also show the default and communications microphones. If a switch fails, the message explains why and reports the outcome of any recovery attempt.
@@ -128,7 +146,7 @@ If a shortcut is in use at startup, Soritgil opens settings and lists **Unavaila
 <details>
 <summary>Disconnected devices, local settings, updates and removal</summary>
 
-Disconnected devices keep their shortcuts and are skipped when cycling. If a driver changes a device ID, select the new entry again.
+Disconnected devices keep their shortcuts and are skipped when cycling. If a driver changes a device ID, use **Manage devices** to select a replacement.
 
 Settings and profiles live in `%LOCALAPPDATA%\Soritgil\settings.json`. Keep this file and its backups private. They can include the names and IDs of your outputs and microphones. Saving over a valid file backs it up to `settings.json.bak`. If you move the app and use **Start at sign-in**, run it from its new location and save again.
 
@@ -193,7 +211,7 @@ dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --live-volume
 
 ### Package checks
 
-Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.8.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
+Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.9.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
 
 After packaging, run `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`. The [package test](tests/RuntimeIsolation.cs) isolates the .NET search path. Lite should detect the missing runtime and Standalone should start on its own. Standalone uses temporary settings and a temporary registry key to test first launch, saved settings, a shortcut conflict and a damaged file. The test compares the user’s settings and backup hashes and sign-in registration before and after the run.
 

@@ -79,6 +79,7 @@ internal sealed record AudioProfile(string Name, Output? Playback, Output? Calls
 
     internal string? UnavailableReason(Snapshot state)
     {
+        if (ReferenceEquals(state, Snapshot.Empty)) return T("RefreshError");
         List<string> missing = [];
         void Require(string key, Output? device, Output? found)
         {
@@ -111,7 +112,7 @@ internal sealed record AudioProfile(string Name, Output? Playback, Output? Calls
             : VolumeChange.Percent(level.Scalar) <= VolumePercent));
 }
 internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false, bool CycleProfiles = false);
-internal sealed record Preferences
+internal sealed partial record Preferences
 {
     public List<Slot> Slots { get; init; } = [];
     public List<AudioProfile> Profiles { get; init; } = [];
@@ -126,10 +127,45 @@ internal sealed record Preferences
 
     public string Display(Output device) => device.Display(Aliases);
 
+    [JsonIgnore]
+    internal bool HasSetup => Slots.Count > 0 || Profiles.Any(p => p is { UsesInputs: true });
+
+    internal string InputName(Snapshot state, string? id, Output? saved = null)
+    {
+        var mic = state.FindInput(id) ?? saved;
+        if (mic == null) return T("None");
+        string Name(Output d) => Aliases.GetValueOrDefault(d.Id) ?? d.Name;
+        var name = Name(mic);
+        // Distinguish identical display names locally, without showing a full endpoint ID.
+        var matches = state.Inputs.Where(d => string.Equals(name, Name(d), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
+        int index = Array.FindIndex(matches, d => d.Id == mic.Id);
+        return matches.Length > 1 && index >= 0 ? $"{name} ({index + 1})" : name;
+    }
+
+    internal IEnumerable<(string Label, string Value)> InputDetails(Snapshot state)
+    {
+        var route = state.InputRoute;
+        if (state.InputReadFailed || ReferenceEquals(state, Snapshot.Empty))
+        {
+            yield return (T("MicShort"), T("InputReadFailed"));
+            yield break;
+        }
+        if (state.Inputs.Length == 0)
+        {
+            yield return (T("MicShort"), T("NoInput"));
+            yield break;
+        }
+        bool same = route.Console != null && route.Console == route.Calls;
+        yield return (T(same ? "BothMics" : "MicShort"), InputName(state, route.Console));
+        if (route.Media != route.Console) yield return (T("MediaMicShort"), InputName(state, route.Media));
+        if (!same) yield return (T("CallsMicShort"), InputName(state, route.Calls));
+    }
+
     public string Summary(AudioProfile profile, Snapshot state)
     {
         string Label(Output? device) => device == null ? T("Keep") : Display(state.Find(device.Id) ?? device);
-        string Mic(Output? device) => device == null ? T("Keep") : (state.FindInput(device.Id) ?? device).Name;
+        string Mic(Output? device) => device == null ? T("Keep") : InputName(state, device.Id, device);
         List<string> parts = [];
         if (profile.UsesOutputs)
         {
@@ -184,11 +220,20 @@ internal sealed record Preferences
     {
         var items = selected.ToArray();
         var previous = Slots.Where(s => items.Any(o => o.Id == s.Device.Id)).ToDictionary(s => s.Device.Id);
-        var used = previous.Values.Select(s => s.Hotkey).Append(Cycle).ToHashSet();
+        var used = previous.Values.Select(s => s.Hotkey).ToHashSet();
         if (UndoShortcut is { } undo) used.Add(undo);
         if (ProfileCycleShortcut is { } cycle) used.Add(cycle);
         foreach (var profile in Profiles)
             if (profile.Hotkey is { } key) used.Add(key);
+        // A microphone-only setup may already use the dormant output shortcut.
+        var outputCycle = Cycle;
+        if (Slots.Count == 0 && items.Length > 0 && used.Contains(Cycle))
+        {
+            outputCycle = Shortcut.Keys.Where(k => k < Key.D1 || k > Key.D9)
+                .Select(k => new Shortcut(Common, k)).FirstOrDefault(k => !used.Contains(k));
+            if (outputCycle == default) throw new InvalidOperationException(T("NoNumber"));
+        }
+        used.Add(outputCycle);
         var result = new List<Slot>();
         foreach (var item in items)
         {
@@ -201,7 +246,7 @@ internal sealed record Preferences
                 used.Add(hotkey);
             }
         }
-        return this with { Slots = result };
+        return this with { Slots = result, Cycle = outputCycle };
     }
     public Preferences ChangeShortcut(int index, Shortcut value)
     {
@@ -215,14 +260,15 @@ internal sealed record Preferences
             Cycle = index == -2 ? Cycle with { Mods = value.Mods } : index == -1 ? value : Cycle
         };
     }
-    public Dictionary<Shortcut, HotkeyTarget> Bindings()
+    public Dictionary<Shortcut, HotkeyTarget> Bindings(bool allowEmpty = false)
     {
         if (Aliases == null || Aliases.Any(a => string.IsNullOrWhiteSpace(a.Key) || !Output.ValidAlias(a.Value)))
             throw new InvalidDataException(T("AliasError"));
         if (!Enum.IsDefined(Language) || !Enum.IsDefined(Mode) || !Enum.IsDefined(Accent) ||
             !Enum.IsDefined(Notification) || !Enum.IsDefined(Duration) || !Shortcut.ValidMods(Common))
             throw new InvalidDataException(T("BadSettings"));
-        if (Slots is null || Slots.Count is < 1 or > 9) throw new InvalidDataException(T("Limit"));
+        if (Profiles == null) throw new InvalidDataException(T("BadSettings"));
+        if (Slots is null || Slots.Count > 9 || !allowEmpty && !HasSetup) throw new InvalidDataException(T("Limit"));
         Dictionary<Shortcut, HotkeyTarget> keys = new();
         void Add(Shortcut k, HotkeyTarget target)
         {
@@ -230,7 +276,9 @@ internal sealed record Preferences
                 throw new InvalidDataException(T("KeyRequired"));
             if (!keys.TryAdd(k, target)) throw new InvalidDataException(T("Duplicate", k));
         }
-        Add(Cycle, new(null));
+        if (Slots.Count > 0) Add(Cycle, new(null));
+        else if (!Shortcut.ValidMods(Cycle.Mods) || !Shortcut.Keys.Contains(Cycle.Key))
+            throw new InvalidDataException(T("KeyRequired"));
         if (UndoShortcut is { } undo) Add(undo, new(null, Undo: true));
         if (ProfileCycleShortcut is { } cycle) Add(cycle, new(null, CycleProfiles: true));
         var devices = new HashSet<string>();
@@ -241,7 +289,6 @@ internal sealed record Preferences
                 throw new InvalidDataException(T("BadDevices"));
             Add(s.Hotkey, new(s.Device.Id));
         }
-        if (Profiles == null) throw new InvalidDataException(T("BadSettings"));
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var profile in Profiles)
         {
