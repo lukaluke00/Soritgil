@@ -36,6 +36,7 @@ internal partial class MainWindow
     private EndpointLevel? profileLevel;
     private void RenderProfiles()
     {
+        ProfileCycleButton.IsEnabled = Draft.Profiles.Any(profile => profile.Available(state));
         profileLevel = history.MatchingLevel(Draft, state);
         ProfileList.Children.Clear();
         if (Draft.Profiles.Count == 0)
@@ -68,13 +69,15 @@ internal partial class MainWindow
                 Right(row, Text(hotkey.ToString(), "Sub", 12));
             AddReorderControls(ProfileList, row, index, Draft.Profiles.Count, profile.Name);
 
-            bool available = profile.Available(state);
+            var reason = profile.UnavailableReason(state);
+            bool available = reason == null;
             bool active = available && profile.Matches(state) && profile.VolumeMatches(profileLevel);
             string summary = Draft.Summary(profile, state);
             var apply = Button("", () => OnProfile?.Invoke(profile, Draft), "Flat");
             apply.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             apply.IsEnabled = available;
-            apply.ToolTip = summary;
+            apply.ToolTip = reason ?? summary;
+            if (reason != null) AutomationProperties.SetHelpText(apply, reason);
             AutomationProperties.SetName(apply, T("RunProfile", profile.Name) + " · " + summary);
             var content = new DockPanel();
             var icon = Theme.Icon(active ? "\uE73E" : "\uE9D2", active ? "Tone" : "Ink", 17);
@@ -84,7 +87,11 @@ internal partial class MainWindow
             var name = Draft.Compact && profile.VolumeLabel is { } volume ? $"{profile.Name} · {volume}" : profile.Name;
             labels.Children.Add(Text(name, active ? "Tone" : "Ink", Draft.Compact ? 13 : 14, active));
             if (!Draft.Compact || !available)
-                labels.Children.Add(Text(available ? summary : T("Offline"), "Sub", 12));
+            {
+                var detail = Text(reason ?? summary, "Sub", 12);
+                detail.TextWrapping = TextWrapping.Wrap;
+                labels.Children.Add(detail);
+            }
             content.Children.Add(labels);
             apply.Content = content;
             row.Children.Add(apply);

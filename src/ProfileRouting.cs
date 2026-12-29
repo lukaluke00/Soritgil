@@ -1,0 +1,76 @@
+namespace Soritgil;
+
+internal static partial class Switcher
+{
+    // Reuse role-by-role verification and coupled-default recovery for capture endpoints.
+    private sealed class Capture(IAudio audio) : IAudio
+    {
+        public Snapshot Read()
+        {
+            var state = audio.Read();
+            if (state.InputReadFailed) throw new InvalidOperationException(T("InputReadFailed"));
+            return state.ForInput();
+        }
+
+        public void Set(Role role, string id) => audio.SetInput(role, id);
+    }
+
+    internal static Snapshot RouteBoth(IAudio audio, Snapshot before, OutputRoute outputs, OutputRoute? inputs,
+        bool trackOutputs = true)
+    {
+        if (inputs is not { } target) return Route(audio, before, outputs);
+        var capture = before.ForInput();
+        if (before.InputReadFailed || !capture.Route.Complete || !capture.Route.Connected(capture) ||
+            !target.Complete || !target.Connected(capture))
+            throw new InvalidOperationException(T("InputUnavailable"));
+
+        bool switchOutputs = outputs != before.Route;
+        if (switchOutputs) Route(audio, before, outputs);
+        bool captureComplete = false;
+        try
+        {
+            var current = audio.Read();
+            if (current.InputReadFailed || current.InputRoute != before.InputRoute ||
+                !before.InputRoute.Connected(current.ForInput()) ||
+                (trackOutputs && (current.Route != outputs || !outputs.Connected(current))))
+                throw new InvalidOperationException();
+            Route(new Capture(audio), current.ForInput(), target);
+            captureComplete = true;
+            var after = audio.Read();
+            if (after.InputReadFailed || after.InputRoute != target || !target.Connected(after.ForInput()) ||
+                (trackOutputs && (after.Route != outputs || !outputs.Connected(after))))
+                throw new InvalidOperationException();
+            return after;
+        }
+        catch (Exception ex)
+        {
+            // A failed single-flow switch has already tried its own rollback.
+            bool restored = RestoreBoth(audio, before, outputs, captureComplete ? target : null);
+            try
+            {
+                var final = audio.Read();
+                restored &= !final.InputReadFailed && final.InputRoute == before.InputRoute &&
+                    before.InputRoute.Connected(final.ForInput());
+            }
+            catch { restored = false; }
+            throw new InvalidOperationException(T("InputFailed") + " " + T(restored ? "AudioRetained" : "Failed"), ex);
+        }
+    }
+
+    internal static bool RestoreBoth(IAudio audio, Snapshot before, OutputRoute outputs, OutputRoute? inputs)
+    {
+        static bool Recover(IAudio device, Snapshot original, OutputRoute expected)
+        {
+            if (original.Route == expected) return true;
+            try
+            {
+                Restore(device, original, (role, value) => value != original[role] && value != expected[role]);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        bool ok = inputs == null || Recover(new Capture(audio), before.ForInput(), inputs.Value);
+        return Recover(audio, before, outputs) && ok;
+    }
+}

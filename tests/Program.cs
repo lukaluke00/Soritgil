@@ -27,6 +27,7 @@ class TestProgram
         if (args is ["--live-profile", var playback, var calls]) { Live.Profiles(playback, calls); return; }
         if (args is ["--test-packages"]) { RuntimeIsolation.Run(); return; }
         if (args is ["--live-volume"]) { VolumeLive.Run(); return; }
+        if (args is ["--live-routing"]) { Checks.LiveRouting080(); return; }
         if (args.Length == 0)
         {
             _ = new WindowsAudio().Read();
@@ -34,7 +35,7 @@ class TestProgram
             Console.WriteLine("Windows audio read and policy interface OK");
         }
         else if (args is not ["--mock"])
-            throw new ArgumentException("Expected no arguments, --mock, --test-packages, --list-outputs, --live-volume, --live-profile <output A> <output B>, or --live <output A> <output B> <original default>.");
+            throw new ArgumentException("Expected no arguments, --mock, --test-packages, --list-outputs, --live-volume, --live-routing, --live-profile <output A> <output B>, or --live <output A> <output B> <original default>.");
         Checks.LiveTargets();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Theme.Init();
         Visual.Run();
@@ -55,6 +56,9 @@ class TestProgram
         Checks.ProfileVolumeTests(path);
         Checks.StartupUiTests();
         Checks.StartupIntegrationTests(path);
+        Checks.InputRoutingTests(path);
+        Checks.ProfileEditor080Tests();
+        Checks.ProfileCycleTests(path);
         Console.WriteLine("All checks passed");
         app.Shutdown();
     }

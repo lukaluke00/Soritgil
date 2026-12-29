@@ -44,6 +44,7 @@ internal sealed class Controller : IDisposable
     private readonly Hotkeys keys = new();
     private readonly TrayIcon tray = new();
     private readonly RouteHistory history;
+    private readonly ProfileCycle cycle = new();
     private Preferences? saved;
     private SettingsInspection? recovery;
     private string? lastRouteError;
@@ -66,6 +67,7 @@ internal sealed class Controller : IDisposable
         keys.Triggered += target =>
         {
             if (target.Undo) Undo(Active);
+            else if (target.CycleProfiles) CycleProfile(Active);
             else if (target.Profile is { } profile) ApplyProfile(profile, Active);
             else Switch(target.DeviceId, Active);
         };
@@ -136,6 +138,7 @@ internal sealed class Controller : IDisposable
         main.OnDisableLoginOnly = () => loginState = login.DisableCurrent(loginState);
         main.OnSwitch = Switch;
         main.OnProfile = ApplyProfile;
+        main.OnCycleProfile = CycleProfile;
         main.OnUndo = Undo;
         main.OnSave = p =>
         {
@@ -180,25 +183,40 @@ internal sealed class Controller : IDisposable
         string target = id ?? p.Next(before) ?? throw new InvalidOperationException(T("NoOther"));
         var after = Switcher.Change(audio, before, target, p.LinkCalls);
         history.Record(before, after);
+        cycle.Reset();
         return after;
     });
     internal void ApplyProfile(AudioProfile profile, Preferences p) =>
-        Route(p, profile.Name, before => history.ApplyProfile(audio, before, profile));
-    internal void Undo(Preferences p) => Route(p, T(history.VolumeOnly ? "VolumeRestored" : "Restored"), null);
+        Route(p, null, select: _ => profile);
+    internal void CycleProfile(Preferences p) =>
+        Route(p, null, select: before => cycle.Next(p, before, history.MatchingLevel(p, before)));
+    internal void Undo(Preferences p) => Route(p,
+        T(history.VolumeOnly ? "VolumeRestored" : history.HasInputs ? "AudioRestored" : "Restored"));
 
-    private void Route(Preferences p, string? title, Func<Snapshot, Snapshot>? change)
+    private void Route(Preferences p, string? title, Func<Snapshot, Snapshot>? change = null,
+        Func<Snapshot, AudioProfile?>? select = null)
     {
         Snapshot after;
+        bool undo = change == null && select == null;
+        bool inputs = undo && history.HasInputs;
         try
         {
-            if (change == null) after = history.Undo(audio);
+            if (undo) { after = history.Undo(audio); cycle.Reset(); }
             else
             {
                 Snapshot before;
                 try { before = audio.Read(); }
                 catch (Exception ex) { throw new InvalidOperationException(T("RefreshError"), ex); }
                 history.Observe(before);
-                after = change(before);
+                if (select != null)
+                {
+                    var profile = select(before) ?? throw new InvalidOperationException(T("NoNextProfile"));
+                    after = history.ApplyProfile(audio, before, profile);
+                    cycle.Applied(profile);
+                    title = profile.Name;
+                    inputs = profile.UsesInputs;
+                }
+                else after = change!(before);
             }
         }
         catch (Exception ex)
@@ -216,14 +234,15 @@ internal sealed class Controller : IDisposable
             return;
         }
         lastRouteError = null;
-        if (change == null && history.KeptManualLevel) title += " · " + T("VolumeRetained");
+        if (undo && history.KeptManualLevel) title += " · " + T("VolumeRetained");
         if (title != null && history.AppliedLevel is { } level)
             title += " · " + T(level.Muted ? "MutedPercent" : "SetPercent", VolumeChange.Percent(level.Scalar));
         Main?.UpdateState(after);
         var name = after.Find(after.Console) is { } current ? p.Display(current) : T("None");
-        Main?.Inform((title ?? T("Current")) + " · " + name);
+        Main?.Inform((title ?? T("Current")) + " · " + name +
+            (inputs ? " · " + (after.FindInput(after.InputRoute.Console)?.Name ?? T("None")) : ""));
         Hover?.SetHover(Active, after, unavailable: keys.Unavailable);
-        Alert(p, () => Flyout.RouteAlert(p, after, title));
+        Alert(p, () => Flyout.RouteAlert(p, after, title, inputs));
     }
     private void HideHover()
     {
@@ -245,7 +264,8 @@ internal sealed class Controller : IDisposable
         if (Menu != null) { Menu.Close(); return; }
         var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
             () => Undo(p), state == Snapshot.Empty ? T("RefreshError") : history.UnavailableReason(state),
-            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state), draft, keys.Unavailable);
+            history.Preview(p, state), history.VolumeOnly, history.MatchingLevel(p, state), draft, keys.Unavailable,
+            () => CycleProfile(p), history.UndoLabel);
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }
     private void Exit()

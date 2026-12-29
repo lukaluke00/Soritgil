@@ -11,6 +11,9 @@ internal sealed class ProfileDialog : Editor
         MaxLength = Output.AliasLimit, MinHeight = 34, VerticalContentAlignment = VerticalAlignment.Center
     };
     internal readonly ComboBox PlaybackChoice = OutputPicker(), CallsChoice = OutputPicker();
+    internal readonly ComboBox MicrophoneChoice = OutputPicker(), CallsMicrophoneChoice = OutputPicker();
+    internal readonly CheckBox LinkMicrophone = new() { Content = T("SameAsMic") };
+    internal readonly Button? UseGameChat;
     private const int InitialPercent = 30;
     internal readonly ComboBox VolumeChoice = new() { MinHeight = 34 };
     internal readonly Slider VolumeSlider = new()
@@ -45,12 +48,18 @@ internal sealed class ProfileDialog : Editor
         Accept.IsDefault = true;
         var root = new StackPanel();
         Body.Children.Add(new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        void Field(string label, Control control)
+        void Field(string label, Control control, CheckBox? link = null)
         {
             var caption = Text(label, "Sub", 12);
-            caption.Margin = new(0, root.Children.Count == 0 ? 0 : 12, 0, 5);
+            var heading = new DockPanel { Margin = new(0, root.Children.Count == 0 ? 0 : 12, 0, 5) };
+            if (link != null)
+            {
+                Right(heading, link);
+                AutomationProperties.SetName(link, $"{label} · {link.Content}");
+            }
+            heading.Children.Add(caption);
             AutomationProperties.SetName(control, label);
-            root.Children.Add(caption);
+            root.Children.Add(heading);
             root.Children.Add(control);
         }
 
@@ -60,22 +69,39 @@ internal sealed class ProfileDialog : Editor
         Field(T("ProfilePlayback"), PlaybackChoice);
         Field(T("ProfileCalls"), CallsChoice);
 
-        // Prefer live device names while keeping both saved endpoints editable when unplugged.
-        var devices = state.Devices.Concat(new[] { profile?.Playback, profile?.Calls }.OfType<Output>())
-            .DistinctBy(d => d.Id).ToArray();
-        CallsChoice.Items.Add(new ComboBoxItem { Content = T("KeepCalls") });
-        foreach (var device in devices)
+        var initialOutput = profile == null ? state.Find(state.Console) ?? state.Devices.FirstOrDefault() : profile.Playback;
+        var outputs = Populate(prefs, state.Devices, initialOutput, profile?.Calls, PlaybackChoice, CallsChoice);
+        if (profile?.LinkPlayback == true) CallsChoice.SelectedIndex = 1;
+
+        var suggestion = GameChatSuggestion.Find(state.Devices);
+        if (suggestion != null)
         {
-            var label = prefs.Aliases.TryGetValue(device.Id, out var alias) ? $"{alias}  ·  {device.Name}" : device.Name;
-            if (devices.Count(d => d.Name == device.Name) > 1)
-                label = $"{device.Id[^Math.Min(9, device.Id.Length)..].TrimEnd('}')} · {label}";
-            if (state.Find(device.Id) == null) label = $"({T("Offline")}) {label}";
-            foreach (var picker in new[] { PlaybackChoice, CallsChoice })
-                picker.Items.Add(new ComboBoxItem { Content = label, Tag = device.Id, ToolTip = device.Name + "\n" + device.Id });
+            var title = T("EditorGameChat", suggestion.Group);
+            UseGameChat = Button(title, () =>
+            {
+                PlaybackChoice.SelectedValue = suggestion.Game.Id;
+                CallsChoice.SelectedValue = suggestion.Chat.Id;
+                CallsChoice.Focus();
+            }, "Link");
+            UseGameChat.Content = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
+            UseGameChat.ToolTip = $"{suggestion.Game.Name}\n{suggestion.Chat.Name}";
+            UseGameChat.HorizontalContentAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetName(UseGameChat, title);
+            root.Children.Add(UseGameChat);
         }
-        PlaybackChoice.SelectedValue = profile?.Playback.Id ?? state.Find(state.Console)?.Id ?? devices.FirstOrDefault()?.Id;
-        if (profile?.Calls is { } calls) CallsChoice.SelectedValue = calls.Id;
-        else CallsChoice.SelectedIndex = 0;
+
+        Field(T("Microphone"), MicrophoneChoice);
+        Field(T("CallsMicrophone"), CallsMicrophoneChoice, LinkMicrophone);
+        var inputs = Populate(prefs, state.Inputs, profile?.Microphone, profile?.CallsMicrophone,
+            MicrophoneChoice, CallsMicrophoneChoice, input: true, readFailed: state.InputReadFailed);
+        LinkMicrophone.IsChecked = profile?.LinkMicrophone == true;
+        if (state.InputReadFailed)
+        {
+            var warning = Text(T("InputReadFailed"), "Sub", 12);
+            warning.TextWrapping = TextWrapping.Wrap;
+            warning.Margin = new(0, 4, 0, 0);
+            root.Children.Add(warning);
+        }
 
         Field(T("VolumeModeLabel"), VolumeChoice);
         VolumeChoice.ItemsSource = new[] { T("VolumeKeep"), T("VolumeSet"), T("VolumeLimit") };
@@ -121,11 +147,20 @@ internal sealed class ProfileDialog : Editor
         keys.Children.Add(KeyList);
         root.Children.Add(keys);
 
-        Output? Selected(ComboBox picker) => devices.FirstOrDefault(d => d.Id == (string?)picker.SelectedValue);
+        static Output? Selected(ComboBox picker, Output[] devices) =>
+            picker.SelectedValue is string id ? devices.FirstOrDefault(d => d.Id == id) : null;
         void Check()
         {
             keys.IsEnabled = UseShortcut.IsChecked == true;
-            var mode = (VolumeMode)VolumeChoice.SelectedIndex;
+            var playback = Selected(PlaybackChoice, outputs);
+            var calls = Selected(CallsChoice, outputs);
+            if (UseGameChat != null && suggestion != null)
+                UseGameChat.Visibility = playback == suggestion.Game && calls == suggestion.Chat
+                    ? Visibility.Collapsed : Visibility.Visible;
+            var linkMic = LinkMicrophone.IsChecked == true;
+            CallsMicrophoneChoice.Visibility = linkMic ? Visibility.Collapsed : Visibility.Visible;
+            VolumeChoice.IsEnabled = playback != null;
+            var mode = playback == null ? VolumeMode.Keep : (VolumeMode)VolumeChoice.SelectedIndex;
             int? value = mode == VolumeMode.Keep ? null : (int)Math.Round(VolumeSlider.Value);
             volumeDetails.Visibility = value.HasValue ? Visibility.Visible : Visibility.Collapsed;
             percent.Text = value.HasValue ? $"{value}%" : "";
@@ -139,14 +174,15 @@ internal sealed class ProfileDialog : Editor
             var mods = Modifiers.Where(pair => pair.Value.IsChecked == true).Aggregate(ModifierKeys.None, (m, p) => m | p.Key);
             Validate(() =>
             {
-                var playback = Selected(PlaybackChoice) ?? throw new InvalidOperationException(T("NoDevice"));
                 Shortcut? key = null;
                 if (keys.IsEnabled)
                 {
                     if (KeyList.SelectedIndex < 0) throw new InvalidOperationException(T("KeyRequired"));
                     key = new Shortcut(mods, Shortcut.Keys[KeyList.SelectedIndex]);
                 }
-                return prefs.WithProfile(index, new AudioProfile(NameInput.Text, playback, Selected(CallsChoice), key, mode, value));
+                return prefs.WithProfile(index, new AudioProfile(NameInput.Text, playback, calls, key, mode, value,
+                    Selected(MicrophoneChoice, inputs), linkMic ? null : Selected(CallsMicrophoneChoice, inputs),
+                    LinkMicrophone: linkMic, LinkPlayback: CallsChoice.SelectedIndex == 1));
             }, T(!keys.IsEnabled ? "ProfileHint" : mods.HasFlag(ModifierKeys.Windows) ? "WindowsKey" : "KeyCheck"));
         }
         NameInput.TextChanged += (_, _) => Check();
@@ -157,6 +193,27 @@ internal sealed class ProfileDialog : Editor
             VolumeSlider.Value = InitialPercent;
             Check();
         };
+        // Offer the common two-role microphone setup until the user makes a separate choice.
+        bool suggestLink = profile?.Microphone == null && profile?.CallsMicrophone == null && profile?.LinkMicrophone != true;
+        bool suggesting = false;
+        MicrophoneChoice.SelectionChanged += (_, _) =>
+        {
+            if (suggestLink)
+            {
+                suggesting = true;
+                LinkMicrophone.IsChecked = MicrophoneChoice.SelectedValue is string;
+                suggesting = false;
+            }
+            Check();
+        };
+        void LinkChanged(object sender, RoutedEventArgs e)
+        {
+            if (!suggesting) suggestLink = false;
+            Check();
+        }
+        CallsMicrophoneChoice.SelectionChanged += LinkChanged;
+        LinkMicrophone.Checked += LinkChanged;
+        LinkMicrophone.Unchecked += LinkChanged;
         VolumeSlider.ValueChanged += (_, _) => Check();
         foreach (var picker in new[] { VolumeChoice, CallsChoice, KeyList })
             picker.SelectionChanged += (_, _) => Check();
@@ -184,6 +241,30 @@ internal sealed class ProfileDialog : Editor
     }
 
     private static ComboBox OutputPicker() => new() { MinHeight = 34, SelectedValuePath = nameof(ComboBoxItem.Tag) };
+
+    // Only offer endpoints of the correct direction. Keep disconnected choices editable by ID.
+    private static Output[] Populate(Preferences prefs, Output[] live, Output? primary, Output? calls,
+        ComboBox mainPicker, ComboBox callsPicker, bool input = false, bool readFailed = false)
+    {
+        var devices = live.Concat(new[] { primary, calls }.OfType<Output>()).DistinctBy(d => d.Id).ToArray();
+        var pickers = new[] { mainPicker, callsPicker };
+        foreach (var picker in pickers)
+            picker.Items.Add(new ComboBoxItem { Content = T("EditorKeep") });
+        if (!input) callsPicker.Items.Add(new ComboBoxItem { Content = T("SameAsPlayback") });
+        foreach (var device in devices)
+        {
+            var label = prefs.Aliases.TryGetValue(device.Id, out var alias) ? $"{alias}  ·  {device.Name}" : device.Name;
+            if (devices.Count(d => d.Name == device.Name) > 1)
+                label = $"{device.Id[^Math.Min(9, device.Id.Length)..].TrimEnd('}')} · {label}";
+            if (!readFailed && !live.Any(d => d.Id == device.Id)) label = $"({T("Offline")}) {label}";
+            foreach (var picker in pickers)
+                picker.Items.Add(new ComboBoxItem { Content = label, Tag = device.Id, ToolTip = device.Name + "\n" + device.Id });
+        }
+        foreach (var picker in pickers) picker.SelectedIndex = 0;
+        if (primary != null) mainPicker.SelectedValue = primary.Id;
+        if (calls != null) callsPicker.SelectedValue = calls.Id;
+        return devices;
+    }
 }
 
 internal sealed class RemoveProfileDialog : Editor

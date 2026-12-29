@@ -5,8 +5,10 @@ namespace Soritgil;
 
 internal enum UiLanguage { System, Korean, English }
 
-internal static class Lang
+internal static partial class Lang
 {
+    static Lang() => AddProfileEditorLabels();
+
     private static readonly Dictionary<string, (string Ko, string En)> Labels = new()
     {
         ["App"] = ("소릿길", "Soritgil"),
@@ -29,6 +31,27 @@ internal static class Lang
         ["ProfileName"] = ("프로필 이름", "Profile name"),
         ["ProfilePlayback"] = ("기본 출력", "Playback output"),
         ["ProfileCalls"] = ("통신 출력", "Communications output"),
+        ["Microphone"] = ("기본 마이크", "Default microphone"),
+        ["CallsMicrophone"] = ("통신 마이크", "Communications microphone"),
+        ["MicShort"] = ("기본 마이크", "Default mic"),
+        ["CallsMicShort"] = ("통신 마이크", "Calls mic"),
+        ["MediaMicShort"] = ("미디어 입력", "Media mic"),
+        ["SameAsPlayback"] = ("기본 출력과 동일", "Same as playback"),
+        ["SameAsMic"] = ("기본 마이크와 동일", "Same as default microphone"),
+        ["InputSummary"] = ("마이크 · {0}    통신 마이크 · {1}", "Mic · {0}    Calls mic · {1}"),
+        ["InputReadFailed"] = ("마이크 목록을 읽지 못했습니다. 다시 시도하세요.", "Could not read microphone devices. Try again."),
+        ["InputUnavailable"] = ("Windows에서 기본 마이크와 통신 마이크의 연결 및 설정을 확인하세요.", "Check the default and communications microphones in Windows."),
+        ["OutputUnavailable"] = ("Windows에서 기본 출력과 통신 출력의 연결 및 설정을 확인하세요.", "Check the default and communications outputs in Windows."),
+        ["InputFailed"] = ("마이크를 전환하거나 확인하지 못했습니다.", "Could not switch or verify microphones."),
+        ["AudioRetained"] = ("이전 오디오 설정을 유지했습니다.", "Your previous audio settings are still active."),
+        ["UndoAudio"] = ("이전 오디오 설정으로 복귀", "Restore previous audio settings"),
+        ["UndoInputs"] = ("이전 마이크로 복귀", "Restore previous microphones"),
+        ["AudioRestored"] = ("오디오 설정 복귀", "Audio settings restored"),
+        ["EmptyProfile"] = ("변경할 출력이나 마이크를 하나 이상 선택하세요.", "Choose at least one output or microphone to change."),
+        ["ProfileCycle"] = ("다음 프로필로 전환", "Next profile"),
+        ["ProfileCycleKey"] = ("프로필 순환 단축키", "Cycle profiles shortcut"),
+        ["ProfileCycleHint"] = ("목록 순서대로 전환하며 사용할 수 없는 프로필은 건너뜁니다.", "Cycle in list order, skipping unavailable profiles."),
+        ["NoNextProfile"] = ("전환할 다른 프로필이 없습니다.", "No other profile is available."),
         ["VolumeModeLabel"] = ("기본 출력 음량", "Playback volume"),
         ["VolumeKeep"] = ("변경 안 함", "Keep current volume"),
         ["VolumeSet"] = ("지정한 음량으로 맞추기", "Set to this volume"),
@@ -50,7 +73,7 @@ internal static class Lang
         ["KeepCalls"] = ("현재 통신 출력 유지", "Keep current communications output"),
         ["ProfileShortcut"] = ("단축키 사용", "Assign a shortcut"),
         ["ProfileHint"] = ("설정을 저장하면 트레이에서도 프로필을 실행할 수 있습니다.", "Save your settings to use this profile from the tray."),
-        ["ProfileEmpty"] = ("게임이나 통화에 쓸 출력 조합을 저장하세요.", "Save a pair of outputs for games or calls."),
+        ["ProfileEmpty"] = ("게임이나 통화에 쓸 출력과 마이크를 저장하세요.", "Save outputs and microphones for games or calls."),
         ["BadProfileName"] = ("프로필 이름을 1~32자로 입력하세요.", "Enter a profile name of 1 to 32 characters."),
         ["DuplicateProfile"] = ("이미 사용 중인 프로필 이름입니다.", "That profile name is already in use."),
         ["Edit"] = ("편집", "Edit"),
@@ -70,6 +93,7 @@ internal static class Lang
         ["Long"] = ("5초", "5 sec"),
         ["Routed"] = ("출력 전환", "Output switched"),
         ["Media"] = ("미디어 출력", "Multimedia"),
+        ["MediaInput"] = ("미디어 입력", "Multimedia input"),
         ["Restored"] = ("이전 출력으로 복귀", "Previous outputs restored"),
         ["Preview"] = ("미리 보기", "Preview"),
         ["Alert"] = ("전환 알림", "Notification"),
@@ -79,7 +103,8 @@ internal static class Lang
         ["None"] = ("없음", "None"),
         ["On"] = ("켬", "On"),
         ["Off"] = ("끔", "Off"),
-        ["Compact"] = ("간결하게", "Compact"),
+        ["Standard"] = ("표준", "Standard"),
+        ["Compact"] = ("간결", "Compact"),
         ["System"] = ("시스템 설정", "System"),
         ["Light"] = ("밝게", "Light"),
         ["Dark"] = ("어둡게", "Dark"),
@@ -134,9 +159,9 @@ internal static class Lang
         ["OrderChanged"] = ("순서를 변경했습니다. 저장하면 적용됩니다.", "Order changed. Save to apply."),
         ["Undo"] = ("이전 출력으로 복귀", "Restore previous outputs"),
         ["NoShortcut"] = ("단축키 없음", "No shortcut"),
-        ["UndoTrayHint"] = ("트레이 메뉴에서 이전 출력으로 복귀할 수 있습니다.", "You can still restore previous outputs from the tray."),
-        ["UndoEmpty"] = ("되돌릴 출력 전환이 없습니다.", "No output switch to undo."),
-        ["UndoChanged"] = ("출력이 다른 곳에서 바뀌어 복귀를 취소했습니다.", "Outputs changed outside Soritgil. Undo canceled."),
+        ["UndoTrayHint"] = ("트레이 메뉴에서도 이전 오디오 설정으로 복귀할 수 있습니다.", "You can also restore previous audio settings from the tray."),
+        ["UndoEmpty"] = ("되돌릴 오디오 변경이 없습니다.", "No audio change to undo."),
+        ["UndoChanged"] = ("다른 곳에서 오디오 장치를 바꿔 복귀를 취소했습니다.", "Audio devices changed outside Soritgil. Undo canceled."),
         ["UndoUnavailable"] = ("복귀에 필요한 출력 장치가 연결되어 있지 않습니다.", "A required output is unavailable."),
         ["WindowsSwitchFailed"] = ("Windows에서 출력을 전환하지 못했습니다.", "Windows could not switch outputs."),
         ["LastFailure"] = ("마지막 전환 실패 · {0}", "Last switch failed · {0}"),
@@ -190,7 +215,7 @@ internal static class Lang
         ["KeyHelp"] = ("아래 조합을 바꿔 저장하거나 다시 등록해 보세요. 나머지 단축키는 계속 쓸 수 있습니다.", "Change the shortcuts and save, or retry registering them. Other shortcuts still work."),
         ["KeyInactive"] = ("등록 실패", "Inactive"),
         ["KeysRestored"] = ("저장된 단축키를 모두 등록했습니다.", "All saved shortcuts are active."),
-        ["DraftMenu"] = ("저장 전 메뉴입니다. 선택하면 출력과 음량이 즉시 바뀌며 설정을 취소해도 그대로 유지됩니다.", "Unsaved menu. Selections affect outputs and volume immediately. Canceling settings won’t undo those changes."),
+        ["DraftMenu"] = ("저장 전 메뉴입니다. 선택하면 출력·마이크·음량이 즉시 바뀔 수 있으며 설정을 취소해도 그대로 유지됩니다.", "Unsaved menu. Selections can change outputs, microphones and volume immediately. Canceling settings won’t undo those changes."),
         ["Saved"] = ("저장됨 · 트레이 아이콘에서 열기", "Saved. Open from the system tray."),
         ["PreviewAlert"] = ("알림 미리 보기", "Notification preview"),
         ["NoOther"] = ("전환할 다른 장치가 없습니다.", "No other connected outputs."),

@@ -3,9 +3,17 @@ namespace Soritgil;
 // One verified change per running instance. Endpoint names are resolved on demand.
 internal sealed class RouteHistory(IEndpointVolume? volume = null)
 {
-    private (OutputRoute Before, OutputRoute After, VolumeChange? Level)? last;
+    private readonly record struct Entry(OutputRoute Before, OutputRoute After, VolumeChange? Level,
+        OutputRoute? BeforeInputs, OutputRoute? AfterInputs)
+    {
+        internal bool TracksOutputs => Before != After || Level != null;
+    }
+    private Entry? last;
     private string emptyReason = "UndoEmpty";
-    internal bool VolumeOnly => last is { } entry && entry.Before == entry.After;
+    internal bool HasInputs => last?.BeforeInputs != null;
+    internal bool VolumeOnly => last is { } entry && !HasInputs && entry.Before == entry.After;
+    internal string UndoLabel => T(VolumeOnly ? "UndoVolume" : !HasInputs ? "Undo" :
+        last is { TracksOutputs: true } ? "UndoAudio" : "UndoInputs");
     internal EndpointLevel? AppliedLevel { get; private set; }
     internal bool KeptManualLevel { get; private set; }
 
@@ -15,40 +23,45 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         emptyReason = reason;
     }
 
-    internal void Record(Snapshot before, Snapshot after, VolumeChange? level = null)
+    internal void Record(Snapshot before, Snapshot after, VolumeChange? level = null, bool includeInputs = false)
     {
-        if (before.Route == after.Route && level == null)
+        bool inputs = includeInputs && before.InputRoute != after.InputRoute;
+        if (before.Route == after.Route && level == null && !inputs)
         {
             Observe(after);
             return;
         }
         // Windows cannot restore an unassigned role by calling SetDefaultEndpoint.
         if (before.Route != after.Route && (!before.Route.Complete || !after.Route.Complete)) Clear("UndoUnavailable");
-        else last = (before.Route, after.Route, level);
+        else last = new(before.Route, after.Route, level,
+            inputs ? before.InputRoute : null, inputs ? after.InputRoute : null);
     }
 
     internal Snapshot ApplyProfile(IAudio audio, Snapshot before, AudioProfile profile)
     {
         AppliedLevel = null;
         Observe(before);
-        profile.ValidateVolume();
-        string id = profile.Playback.Id;
-        var target = new OutputRoute(id, id, profile.Calls?.Id ?? before.Calls);
-        if (!target.Connected(before)) throw new InvalidOperationException(T("NotConnected"));
+        profile.Validate();
+        if (profile.UnavailableReason(before) is { } reason) throw new InvalidOperationException(reason);
+        var target = profile.OutputTarget(before);
+        OutputRoute? inputs = profile.UsesInputs ? profile.InputTarget(before) : null;
         if (profile.VolumePercent is { } percent)
         {
+            string id = profile.Playback!.Id;
             var prior = VolumeChange.Read(volume, id);
             float desired = percent / 100f;
             if (profile.VolumeMode == VolumeMode.Limit) desired = Math.Min(desired, prior.Scalar);
             // Even if no write is needed, switching devices can reset their levels.
             if (Math.Abs(desired - prior.Scalar) < 0.0001f) desired = prior.Scalar;
-            var (state, change) = VolumeChange.Apply(audio, volume!, before, target, id, prior, desired);
+            var (state, change) = VolumeChange.Apply(audio, volume!, before, target, id, prior, desired, inputs);
             AppliedLevel = change.After;
-            Record(before, state, VolumeChange.Same(prior, change.After) ? null : change);
+            Record(before, state, VolumeChange.Same(prior, change.After) ? null : change, profile.UsesInputs);
             return state;
         }
-        var result = Switcher.Route(audio, before, target);
-        Record(before, result);
+        var result = Switcher.RouteBoth(audio, before, target, inputs, profile.UsesOutputs);
+        // A microphone-only operation must never claim a concurrent playback change.
+        Record(profile.UsesOutputs ? before : result with { InputRoute = before.InputRoute }, result,
+            includeInputs: profile.UsesInputs);
         return result;
     }
 
@@ -64,14 +77,24 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
 
     internal void Observe(Snapshot current)
     {
-        if (last is { } entry && entry.After != current.Route) Clear("UndoChanged");
+        if (last is not { } entry) return;
+        if (entry.TracksOutputs && entry.After != current.Route ||
+            entry.AfterInputs is { } applied && !current.InputReadFailed && current.InputRoute.Complete &&
+            applied != current.InputRoute) Clear("UndoChanged");
     }
 
     internal string? UnavailableReason(Snapshot current)
     {
         Observe(current);
         if (last is not { } entry) return T(emptyReason);
-        if (!entry.Before.Connected(current) || !entry.After.Connected(current)) return T("UndoUnavailable");
+        if (entry.TracksOutputs && (!entry.Before.Connected(current) || !entry.After.Connected(current))) return T("UndoUnavailable");
+        if (entry.BeforeInputs is { } original)
+        {
+            if (current.InputReadFailed) return T("InputReadFailed");
+            var inputs = current.ForInput();
+            if (!inputs.Route.Complete || !inputs.Route.Connected(inputs) || !original.Connected(inputs))
+                return T("InputUnavailable");
+        }
         if (entry.Level is { } change)
         {
             if (TryLevel(change.Id) is not { } currentLevel) return T("VolumeReadFailed");
@@ -82,13 +105,19 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
 
     internal string? Preview(Preferences prefs, Snapshot current)
     {
-        if (last is not { } entry || entry.After != current.Route || !entry.Before.Connected(current)) return null;
+        if (last is not { } entry || UnavailableReason(current) != null) return null;
         string Name(string? id) => current.Find(id) is { } device ? prefs.Display(device) : T("None");
         List<string> parts = [];
-        if (!VolumeOnly)
+        if (entry.Before != entry.After)
         {
             parts.Add(T("ProfileSummary", Name(entry.Before.Console), Name(entry.Before.Calls)));
             if (entry.Before.Media != entry.Before.Console) parts.Add(T("Media") + " · " + Name(entry.Before.Media));
+        }
+        if (entry.BeforeInputs is { } inputs)
+        {
+            string Mic(string? id) => current.FindInput(id)?.Name ?? T("None");
+            parts.Add(T("InputSummary", Mic(inputs.Console), Mic(inputs.Calls)));
+            if (inputs.Media != inputs.Console) parts.Add(T("MediaInput") + " · " + Mic(inputs.Media));
         }
         if (entry.Level is { } change)
         {
@@ -114,7 +143,8 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
             Snapshot result;
             if (entry.Level is { } change && VolumeChange.Same(VolumeChange.Read(volume, change.Id), change.After))
             {
-                var restored = VolumeChange.Apply(audio, volume!, current, entry.Before, change.Id, change.After, change.Before.Scalar);
+                var restored = VolumeChange.Apply(audio, volume!, current, entry.Before, change.Id, change.After,
+                    change.Before.Scalar, entry.BeforeInputs);
                 result = restored.State;
                 if (change.Id == result.Console) AppliedLevel = restored.Change.After;
             }
@@ -122,7 +152,8 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
             {
                 if (VolumeOnly) throw new InvalidOperationException(T("VolumeChanged"));
                 KeptManualLevel = entry.Level.HasValue;
-                result = Switcher.Route(audio, current, entry.Before);
+                result = Switcher.RouteBoth(audio, current, entry.TracksOutputs ? entry.Before : current.Route,
+                    entry.BeforeInputs, entry.TracksOutputs);
             }
             Clear("UndoEmpty");
             return result;

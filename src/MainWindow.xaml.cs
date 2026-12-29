@@ -18,6 +18,7 @@ internal partial class MainWindow : Window
     internal Action<Preferences, Snapshot>? OnTray;
     internal Action<string?, Preferences>? OnSwitch;
     internal Action<AudioProfile, Preferences>? OnProfile;
+    internal Action<Preferences>? OnCycleProfile;
     internal Action<Preferences>? OnUndo;
     private readonly RouteHistory history;
     internal ShortcutDialog? Editing;
@@ -37,7 +38,7 @@ internal partial class MainWindow : Window
         InitializeComponent(); Setup(this);
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 16);
         if (initial.Profiles.Count == 0) Height -= 76;
-        if (initial.Compact) Height -= 104;
+        if (initial.Compact) Height -= 114;
         Login.IsEnabled = loginState.Editable;
         Login.IsChecked = loginState.Enabled;
         Login.Checked += (_, _) => UpdateLogin();
@@ -73,6 +74,8 @@ internal partial class MainWindow : Window
         Pick.Click += (_, _) => PickDevices();
         AddProfile.Click += (_, _) => EditProfile(-1);
         CaptureProfile.Click += (_, _) => EditProfile(-1, true);
+        ProfileCycleKey.Click += (_, _) => Edit(ShortcutDialog.ProfileCycleTarget);
+        ProfileCycleButton.Click += (_, _) => OnCycleProfile?.Invoke(Draft);
         UndoKey.Click += (_, _) => Edit(ShortcutDialog.UndoTarget);
         Restore.Click += (_, _) => OnUndo?.Invoke(Draft);
         Common.Click += (_, _) => Edit(-2);
@@ -92,7 +95,7 @@ internal partial class MainWindow : Window
         {
             LanguageChoice.ItemsSource = new[] { T("System"), "한국어", "English" };
             LanguageChoice.SelectedIndex = (int)Draft.Language;
-            LayoutChoice.ItemsSource = new[] { "Windows 11", T("Compact") };
+            LayoutChoice.ItemsSource = new[] { T("Standard"), T("Compact") };
             LayoutChoice.SelectedIndex = Draft.Compact ? 1 : 0;
             ModeChoice.ItemsSource = new[] { T("System"), T("Light"), T("Dark") };
             ModeChoice.SelectedIndex = (int)Draft.Mode;
@@ -169,7 +172,8 @@ internal partial class MainWindow : Window
     {
         string? reason = ReferenceEquals(current, Snapshot.Empty) ? T("RefreshError") : history.UnavailableReason(current);
         string? preview = reason == null ? history.Preview(Draft, current) : null;
-        UndoLabel.Text = T(history.VolumeOnly ? "UndoVolume" : "Undo");
+        UndoLabel.Text = history.UndoLabel;
+        AutomationProperties.SetName(UndoKey, T("KeyFor", UndoLabel.Text, UndoKey.Content));
         UndoPreview.Text = preview ?? "";
         UndoPreview.Visibility = preview == null ? Visibility.Collapsed : Visibility.Visible;
         UndoReason.Text = reason ?? "";
@@ -235,7 +239,12 @@ internal partial class MainWindow : Window
         UndoRow.Margin = new Thickness(5, compact ? 5 : 8, 12, compact ? 5 : 8);
         UndoKey.MinHeight = compact ? 28 : 32;
         UndoKey.Content = Draft.UndoShortcut?.ToString() ?? T("NoShortcut");
-        AutomationProperties.SetName(UndoKey, T("KeyFor", T("Undo"), UndoKey.Content));
+        ProfileCycleIcon.Visibility = display;
+        ProfileCycleLabel.FontSize = compact ? 13 : 14;
+        ProfileCycleRow.Margin = UndoRow.Margin;
+        ProfileCycleKey.MinHeight = UndoKey.MinHeight;
+        ProfileCycleKey.Content = Draft.ProfileCycleShortcut?.ToString() ?? T("NoShortcut");
+        AutomationProperties.SetName(ProfileCycleKey, T("KeyFor", T("ProfileCycle"), ProfileCycleKey.Content));
         UpdateUndo(state);
         UpdateLogin();
         CallsRow.Margin = AlertsRow.Margin = LoginRow.Margin = new Thickness(15, compact ? 6 : 10, 15, compact ? 6 : 10);
@@ -258,7 +267,8 @@ internal partial class MainWindow : Window
         Current.ToolTip = Current.Text;
         Save.IsEnabled = SettingsEditor.IsEnabled && Draft.Slots.Count != 0;
         Common.IsEnabled = Draft.Slots.Count != 0;
-        AddProfile.IsEnabled = CaptureProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
+        CaptureProfile.IsEnabled = Draft.Slots.Count != 0 && state.Devices.Length != 0;
+        AddProfile.IsEnabled = Draft.Slots.Count != 0 && (state.Devices.Length != 0 || state.Inputs.Length != 0);
     }
     private void AddRow(int index, Output? d, string detail, Shortcut key, bool offline)
     {

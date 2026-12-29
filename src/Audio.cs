@@ -15,19 +15,26 @@ internal readonly record struct OutputRoute(string? Console, string? Media, stri
 
 internal sealed record Snapshot(Output[] Devices, string? Console, string? Media, string? Calls)
 {
+    public Output[] Inputs { get; init; } = [];
+    public OutputRoute InputRoute { get; init; }
+    public bool InputReadFailed { get; init; }
+    public Output? FindInput(string? id) => Array.Find(Inputs, d => d.Id == id);
+    internal Snapshot ForInput() => new(Inputs, InputRoute.Console, InputRoute.Media, InputRoute.Calls);
     public Output? Find(string? id) => Array.Find(Devices, d => d.Id == id);
     public OutputRoute Route => new(Console, Media, Calls);
     public string? this[Role role] => Route[role];
     public static readonly Snapshot Empty = new([], null, null, null);
-    public bool Same(Snapshot other) => Route == other.Route && Devices.SequenceEqual(other.Devices);
+    public bool Same(Snapshot other) => Route == other.Route && Devices.SequenceEqual(other.Devices) &&
+        InputReadFailed == other.InputReadFailed && InputRoute == other.InputRoute && Inputs.SequenceEqual(other.Inputs);
 }
 internal interface IAudio
 {
     Snapshot Read();
     void Set(Role role, string id);
+    void SetInput(Role role, string id) => throw new NotSupportedException();
 }
 
-internal static class Switcher
+internal static partial class Switcher
 {
     public static Snapshot Change(IAudio audio, Snapshot before, string id, bool linkCalls) =>
         Route(audio, before, new(id, id, linkCalls ? id : before.Calls));
@@ -107,36 +114,50 @@ internal sealed class WindowsAudio : IAudio
         var e = (IEnum)new Enumerator();
         try
         {
-            e.EnumAudioEndpoints(0, 1, out var collection);
-            List<Output> devices = [];
+            var outputs = ReadFlow(e, 0);
             try
             {
-                collection.GetCount(out uint count);
-                for (uint i = 0; i < count; i++)
-                {
-                    collection.Item(i, out var d);
-                    try
-                    {
-                        d.GetId(out string id);
-                        devices.Add(new(id, Name(d) ?? id));
-                    }
-                    finally { Marshal.ReleaseComObject(d); }
-                }
+                // Enumerate capture endpoints only. No recording stream is opened.
+                var inputs = ReadFlow(e, 1);
+                return outputs with { Inputs = inputs.Devices, InputRoute = inputs.Route };
             }
-            finally { Marshal.ReleaseComObject(collection); }
-            string? Default(Role role)
-            {
-                try
-                {
-                    e.GetDefaultAudioEndpoint(0, role, out var device);
-                    try { device.GetId(out string id); return id; } finally { Marshal.ReleaseComObject(device); }
-                }
-                catch (COMException ex) when (ex.HResult == unchecked((int)0x80070490)) { return null; }
-            }
-            return new(devices.OrderBy(x => x.Name).ThenBy(x => x.Id).ToArray(), Default(Role.Console), Default(Role.Multimedia), Default(Role.Communications));
+            catch (COMException) { return outputs with { InputReadFailed = true }; }
+            catch (UnauthorizedAccessException) { return outputs with { InputReadFailed = true }; }
         }
         finally { Marshal.ReleaseComObject(e); }
     }
+
+    private static Snapshot ReadFlow(IEnum e, int flow)
+    {
+        e.EnumAudioEndpoints(flow, 1, out var collection);
+        List<Output> devices = [];
+        try
+        {
+            collection.GetCount(out uint count);
+            for (uint i = 0; i < count; i++)
+            {
+                collection.Item(i, out var d);
+                try
+                {
+                    d.GetId(out string id);
+                    devices.Add(new(id, Name(d) ?? id));
+                }
+                finally { Marshal.ReleaseComObject(d); }
+            }
+        }
+        finally { Marshal.ReleaseComObject(collection); }
+        string? Default(Role role)
+        {
+            try
+            {
+                e.GetDefaultAudioEndpoint(flow, role, out var device);
+                try { device.GetId(out string id); return id; } finally { Marshal.ReleaseComObject(device); }
+            }
+            catch (COMException ex) when (ex.HResult == unchecked((int)0x80070490)) { return null; }
+        }
+        return new(devices.OrderBy(x => x.Name).ThenBy(x => x.Id).ToArray(), Default(Role.Console), Default(Role.Multimedia), Default(Role.Communications));
+    }
+
     static string? Name(IDevice d)
     {
         d.OpenPropertyStore(0, out var store);
@@ -150,9 +171,12 @@ internal sealed class WindowsAudio : IAudio
         finally { Marshal.ReleaseComObject(store); }
     }
 
-    // Isolate the undocumented policy API. The caller only passes IDs from active render endpoints.
-    public void Set(Role role, string id)
+    // SetDefaultEndpoint infers the flow from the ID. Never submit an ID from the other list.
+    public void Set(Role role, string id) => SetDefault(role, id, Read().Find(id));
+    public void SetInput(Role role, string id) => SetDefault(role, id, Read().FindInput(id));
+    private static void SetDefault(Role role, string id, Output? active)
     {
+        if (active == null) throw new InvalidOperationException(T("NotConnected"));
         var p = (IPolicyConfig)new PolicyConfigClient();
         try { p.SetDefaultEndpoint(id, role); } finally { Marshal.ReleaseComObject(p); }
     }

@@ -39,12 +39,26 @@ internal readonly record struct Shortcut(ModifierKeys Mods, Key Key)
     }
 }
 internal sealed record Slot(Output Device, Shortcut Hotkey);
-internal sealed record AudioProfile(string Name, Output Playback, Output? Calls, Shortcut? Hotkey = null,
-    VolumeMode VolumeMode = VolumeMode.Keep, int? VolumePercent = null)
+internal sealed record AudioProfile(string Name, Output? Playback, Output? Calls, Shortcut? Hotkey = null,
+    VolumeMode VolumeMode = VolumeMode.Keep, int? VolumePercent = null,
+    Output? Microphone = null, Output? CallsMicrophone = null, bool LinkMicrophone = false, bool LinkPlayback = false)
 {
+    [JsonIgnore] public bool UsesInputs => Microphone != null || CallsMicrophone != null || LinkMicrophone;
+    [JsonIgnore] public bool UsesOutputs => Playback != null || Calls != null || LinkPlayback;
+
+    public void Validate()
+    {
+        static bool Invalid(Output? d) => d != null && (string.IsNullOrWhiteSpace(d.Id) || string.IsNullOrWhiteSpace(d.Name));
+        if (!UsesInputs && !UsesOutputs) throw new InvalidDataException(T("EmptyProfile"));
+        if (Invalid(Playback) || Invalid(Calls) || Invalid(Microphone) || Invalid(CallsMicrophone) ||
+            LinkMicrophone && CallsMicrophone != null || LinkPlayback && Calls != null)
+            throw new InvalidDataException(T("BadDevices"));
+        ValidateVolume();
+    }
+
     public void ValidateVolume()
     {
-        if (!Enum.IsDefined(VolumeMode) ||
+        if (!Enum.IsDefined(VolumeMode) || Playback == null && VolumeMode != VolumeMode.Keep ||
             (VolumeMode == VolumeMode.Keep ? VolumePercent != null : VolumePercent is not (>= 0 and <= 100)))
             throw new InvalidDataException(T("BadVolume"));
     }
@@ -57,15 +71,46 @@ internal sealed record AudioProfile(string Name, Output Playback, Output? Calls,
         _ => null
     };
 
-    public bool Available(Snapshot state) => state.Find(Playback.Id) != null && (Calls == null || state.Find(Calls.Id) != null);
-    public bool Matches(Snapshot state) => state.Console == Playback.Id && state.Media == Playback.Id &&
-        (Calls == null || state.Calls == Calls.Id);
+    private static OutputRoute Target(OutputRoute route, Output? primary, Output? calls, bool link) =>
+        new(primary?.Id ?? route.Console, primary?.Id ?? route.Media,
+            link ? primary?.Id ?? route.Console : calls?.Id ?? route.Calls);
+    internal OutputRoute OutputTarget(Snapshot state) => Target(state.Route, Playback, Calls, LinkPlayback);
+    internal OutputRoute InputTarget(Snapshot state) => Target(state.InputRoute, Microphone, CallsMicrophone, LinkMicrophone);
+
+    internal string? UnavailableReason(Snapshot state)
+    {
+        List<string> missing = [];
+        void Require(string key, Output? device, Output? found)
+        {
+            if (device != null && found == null) missing.Add(T(key) + " · " + device.Name);
+        }
+        Require("ProfilePlayback", Playback, state.Find(Playback?.Id));
+        Require("ProfileCalls", Calls, state.Find(Calls?.Id));
+        if (LinkPlayback && Playback == null && state.Find(state.Console) == null) missing.Add(T("ProfilePlayback"));
+        if (UsesInputs && !state.InputReadFailed)
+        {
+            Require("Microphone", Microphone, state.FindInput(Microphone?.Id));
+            Require("CallsMicrophone", CallsMicrophone, state.FindInput(CallsMicrophone?.Id));
+        }
+        if (missing.Count > 0) return T("NotConnected") + " " + string.Join(", ", missing);
+        if (UsesInputs)
+        {
+            if (state.InputReadFailed) return T("InputReadFailed");
+            if (!state.InputRoute.Complete || !state.InputRoute.Connected(state.ForInput())) return T("InputUnavailable");
+            if (UsesOutputs && (!state.Route.Complete || !state.Route.Connected(state))) return T("OutputUnavailable");
+        }
+        return null;
+    }
+
+    public bool Available(Snapshot state) => UnavailableReason(state) == null;
+    public bool Matches(Snapshot state) => Available(state) && state.Route == OutputTarget(state) &&
+        (!UsesInputs || state.InputRoute == InputTarget(state));
     public bool VolumeMatches(EndpointLevel? current) => VolumeMode == VolumeMode.Keep ||
         (current is { } level && (VolumeMode == VolumeMode.Set
             ? VolumeChange.Percent(level.Scalar) == VolumePercent
             : VolumeChange.Percent(level.Scalar) <= VolumePercent));
 }
-internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false);
+internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false, bool CycleProfiles = false);
 internal sealed record Preferences
 {
     public List<Slot> Slots { get; init; } = [];
@@ -73,6 +118,7 @@ internal sealed record Preferences
     public ModifierKeys Common { get; init; } = ModifierKeys.Control | ModifierKeys.Alt;
     public Shortcut Cycle { get; init; } = new(ModifierKeys.Control | ModifierKeys.Alt, Key.D0);
     public Shortcut? UndoShortcut { get; init; }
+    public Shortcut? ProfileCycleShortcut { get; init; }
     public bool LinkCalls { get; init; }
     public bool Compact { get; init; }
     public UiLanguage Language { get; init; }
@@ -82,9 +128,17 @@ internal sealed record Preferences
 
     public string Summary(AudioProfile profile, Snapshot state)
     {
-        string Label(Output device) => Display(state.Find(device.Id) ?? device);
-        var outputs = T("ProfileSummary", Label(profile.Playback), profile.Calls == null ? T("Keep") : Label(profile.Calls));
-        return profile.VolumeLabel is { } volume ? $"{volume}    {outputs}" : outputs;
+        string Label(Output? device) => device == null ? T("Keep") : Display(state.Find(device.Id) ?? device);
+        string Mic(Output? device) => device == null ? T("Keep") : (state.FindInput(device.Id) ?? device).Name;
+        List<string> parts = [];
+        if (profile.UsesOutputs)
+        {
+            var outputs = T("ProfileSummary", Label(profile.Playback), profile.LinkPlayback ? T("SameAsPlayback") : Label(profile.Calls));
+            parts.Add(profile.VolumeLabel is { } volume ? $"{volume}    {outputs}" : outputs);
+        }
+        if (profile.UsesInputs)
+            parts.Add(T("InputSummary", Mic(profile.Microphone), profile.LinkMicrophone ? T("SameAsMic") : Mic(profile.CallsMicrophone)));
+        return string.Join("\n", parts);
     }
 
     public Preferences WithProfile(int index, AudioProfile profile)
@@ -132,6 +186,7 @@ internal sealed record Preferences
         var previous = Slots.Where(s => items.Any(o => o.Id == s.Device.Id)).ToDictionary(s => s.Device.Id);
         var used = previous.Values.Select(s => s.Hotkey).Append(Cycle).ToHashSet();
         if (UndoShortcut is { } undo) used.Add(undo);
+        if (ProfileCycleShortcut is { } cycle) used.Add(cycle);
         foreach (var profile in Profiles)
             if (profile.Hotkey is { } key) used.Add(key);
         var result = new List<Slot>();
@@ -177,6 +232,7 @@ internal sealed record Preferences
         }
         Add(Cycle, new(null));
         if (UndoShortcut is { } undo) Add(undo, new(null, Undo: true));
+        if (ProfileCycleShortcut is { } cycle) Add(cycle, new(null, CycleProfiles: true));
         var devices = new HashSet<string>();
         static bool Valid(Output? device) => !string.IsNullOrWhiteSpace(device?.Id) && !string.IsNullOrWhiteSpace(device.Name);
         foreach (var s in Slots)
@@ -192,9 +248,7 @@ internal sealed record Preferences
             if (profile == null || !Output.ValidAlias(profile.Name) || profile.Name != profile.Name.Trim())
                 throw new InvalidDataException(T("BadProfileName"));
             if (!names.Add(profile.Name)) throw new InvalidDataException(T("DuplicateProfile"));
-            if (!Valid(profile.Playback) || profile.Calls != null && !Valid(profile.Calls))
-                throw new InvalidDataException(T("BadDevices"));
-            profile.ValidateVolume();
+            profile.Validate();
             if (profile.Hotkey is { } key) Add(key, new(null, profile));
         }
         return keys;

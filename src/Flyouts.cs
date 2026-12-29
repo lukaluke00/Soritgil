@@ -150,12 +150,12 @@ internal sealed class Flyout : Window
         var title = Text(name, "Ink", 14, true); title.TextWrapping = TextWrapping.Wrap;
         row.Children.Add(title); w.Body.Children.Add(row); return w;
     }
-    internal static Flyout RouteAlert(Preferences p, Snapshot state, string? title = null)
+    internal static Flyout RouteAlert(Preferences p, Snapshot state, string? title = null, bool inputs = false)
     {
         var current = state.Find(state.Console);
         string Name(string? id) => state.Find(id) is { } item ? p.Display(item) : T("None");
         string glyph = current == null ? "\uE767" : Glyph(current);
-        if (state.Console == state.Media && state.Media == state.Calls)
+        if (!inputs && state.Console == state.Media && state.Media == state.Calls)
         {
             var label = current == null ? T("NoDevice") : Name(state.Console);
             return Alert(title == null ? label : $"{title} · {label}", glyph);
@@ -165,12 +165,20 @@ internal sealed class Flyout : Window
         popup.Detail(T("ProfilePlayback"), Name(state.Console));
         if (state.Media != state.Console) popup.Detail(T("Media"), Name(state.Media));
         popup.Detail(T("Calls"), Name(state.Calls));
+        if (inputs)
+        {
+            string Mic(string? id) => state.FindInput(id)?.Name ?? T("None");
+            popup.Detail(T("MicShort"), Mic(state.InputRoute.Console));
+            if (state.InputRoute.Media != state.InputRoute.Console) popup.Detail(T("MediaMicShort"), Mic(state.InputRoute.Media));
+            popup.Detail(T("CallsMicShort"), Mic(state.InputRoute.Calls));
+        }
         return popup;
     }
     internal static Flyout Menu(Preferences p, Snapshot state, Action<string?> change, Action settings, Action exit,
         Action<AudioProfile> applyProfile, Action? undo = null, string? undoReason = null,
         string? preview = null, bool volumeOnly = false, EndpointLevel? profileLevel = null,
-        bool draft = false, IReadOnlyDictionary<Shortcut, int>? unavailable = null)
+        bool draft = false, IReadOnlyDictionary<Shortcut, int>? unavailable = null,
+        Action? cycleProfile = null, string? undoLabel = null)
     {
         var w = new Flyout(378, false);
         void NoticeLine(string text, string id)
@@ -228,7 +236,7 @@ internal sealed class Flyout : Window
         }
         Add(T("NextAction"), "\uE8EE", p.Cycle, () => change(null), false, p.Next(state) != null);
         var reason = undo == null ? T("UndoEmpty") : undoReason;
-        Add(T(volumeOnly ? "UndoVolume" : "Undo"), "\uE7A7", p.UndoShortcut, () => undo?.Invoke(),
+        Add(undoLabel ?? T(volumeOnly ? "UndoVolume" : "Undo"), "\uE7A7", p.UndoShortcut, () => undo?.Invoke(),
             enabled: reason == null, tooltip: reason ?? preview, detail: reason == null ? preview : null);
         if (reason != null) NoticeLine(reason, "UndoReason");
         if (p.Profiles.Count > 0)
@@ -239,12 +247,16 @@ internal sealed class Flyout : Window
             w.Body.Children.Add(title);
             foreach (var profile in p.Profiles)
             {
-                bool available = profile.Available(state);
+                string? problem = profile.UnavailableReason(state);
+                bool available = problem == null;
                 string label = available ? profile.Name : $"{profile.Name} ({T("Offline")})";
                 Add(label, "\uE9D2", profile.Hotkey, () => applyProfile(profile),
                     available && profile.Matches(state) && profile.VolumeMatches(profileLevel), available,
-                    p.Summary(profile, state), profile.VolumeLabel);
+                    p.Summary(profile, state), problem ?? (profile.UsesInputs ? p.Summary(profile, state) : profile.VolumeLabel));
             }
+            if (cycleProfile != null)
+                Add(T("ProfileCycle"), "\uE8EE", p.ProfileCycleShortcut, cycleProfile,
+                    enabled: p.Profiles.Any(profile => profile.Available(state)), tooltip: T("ProfileCycleHint"));
         }
         w.Divide(); Add(T("Settings"), "\uE713", null, settings); Add(T("Exit"), "\uE7E8", null, exit);
         return w;

@@ -20,7 +20,7 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
     // Lower the destination before routing sound to it. Raise it only once
     // routing succeeds. Undo can target the device we are switching away from.
     internal static (Snapshot State, VolumeChange Change) Apply(IAudio audio, IEndpointVolume volume,
-        Snapshot before, OutputRoute target, string id, EndpointLevel original, float scalar)
+        Snapshot before, OutputRoute target, string id, EndpointLevel original, float scalar, OutputRoute? inputs = null)
     {
         if (!target.Connected(before) || before.Find(id) == null)
             throw new InvalidOperationException(T("NotConnected"));
@@ -50,9 +50,9 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
         {
             if (scalar < original.Scalar) Write();
             switching = true;
-            var result = Switcher.Route(audio, before, target);
+            var result = Switcher.RouteBoth(audio, before, target, inputs);
             switching = false;
-            routed = result.Route != before.Route;
+            routed = result.Route != before.Route || inputs != null && result.InputRoute != before.InputRoute;
             if (scalar > original.Scalar) Write();
             else if (!Same(Read(volume, id), applied)) throw new InvalidOperationException(T("VolumeChanged"));
             return (result, new VolumeChange(id, original, applied));
@@ -62,15 +62,7 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
             // Switcher handles its own routing failures. A subsequent volume
             // failure must also roll back a completed route, unless it changed externally.
             bool routeOk = true, volumeOk = true;
-            if (routed)
-            {
-                try
-                {
-                    if (audio.Read().Route == target) Switcher.Restore(audio, before);
-                    else routeOk = false;
-                }
-                catch { routeOk = false; }
-            }
+            if (routed) routeOk = Switcher.RestoreBoth(audio, before, target, inputs);
             if (attempted)
             {
                 try
@@ -86,7 +78,7 @@ internal readonly record struct VolumeChange(string Id, EndpointLevel Before, En
                 catch { volumeOk = false; }
             }
             string error = switching ? ex.Message : T("VolumeFailed");
-            if (routed) error += " " + T(routeOk ? "FailedRestored" : "Failed");
+            if (routed) error += " " + T(!routeOk ? "Failed" : inputs == null ? "FailedRestored" : "AudioRetained");
             if (!volumeOk) error += " " + T("VolumeRecoveryFailed");
             throw new InvalidOperationException(error, ex);
         }

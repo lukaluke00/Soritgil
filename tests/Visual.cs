@@ -51,7 +51,11 @@ internal static class Visual
                 new Output("speaker", ko ? "스피커(USB Audio)" : "Speakers (USB Audio)"),
                 new Output("game", ko ? "헤드폰(무선 헤드셋 - Game)" : "Headphones (Wireless Headset - Game)"),
                 new Output("chat", ko ? "헤드셋 이어폰(무선 헤드셋 - Chat)" : "Headset Earphone (Wireless Headset - Chat)")
-            ], "speaker", "speaker", "chat");
+            ], "speaker", "speaker", "chat")
+            {
+                Inputs = [new("desk", ko ? "탁상 마이크" : "Desk mic"), new("headset", ko ? "헤드셋 마이크" : "Headset mic")],
+                InputRoute = new("headset", "headset", "headset")
+            };
             var p = Preferences.Suggest(state)
                 .WithAlias("speaker", ko ? "데스크 스피커" : "Desk speakers")
                 .WithAlias("game", ko ? "게이밍 헤드셋" : "Gaming headset")
@@ -60,15 +64,17 @@ internal static class Visual
             { Language = language, Mode = UiMode.Dark, Accent = Tint.Blue,
                 UndoShortcut = new(ModifierKeys.Control | ModifierKeys.Alt, Key.Z) };
             p = p.WithProfile(-1, new(ko ? "게임" : "Gaming", state.Devices[1], state.Devices[2],
-                    new(p.Common, System.Windows.Input.Key.F1), VolumeMode.Limit, 35))
+                    new(p.Common, System.Windows.Input.Key.F1), VolumeMode.Limit, 35, state.Inputs[0], LinkMicrophone: true))
                 .WithProfile(-1, new(ko ? "업무" : "Work", state.Devices[0], state.Devices[2],
                     new(p.Common, System.Windows.Input.Key.F2)));
             Theme.Apply(p);
-            var game = state with { Console = "game", Media = "game" };
+            var game = state with { Console = "game", Media = "game", InputRoute = new("desk", "desk", "desk") };
             var history = new RouteHistory();
             history.Record(game, state);
             var main = new MainWindow(new Simulated(state), p, state, history: history);
             Snapshot(main, "main" + suffix);
+            if (main.LayoutChoice.SelectedItem as string != (ko ? "표준" : "Standard"))
+                throw new InvalidOperationException("The standard layout label does not match the selected language.");
             if (main.Title != (ko ? "소릿길" : "Soritgil") || main.Wave.Source != Theme.Mark || main.Icon == null)
                 throw new InvalidOperationException("Soritgil window branding is incomplete.");
             var dlg = new DeviceDialog(p, state);
@@ -84,16 +90,18 @@ internal static class Visual
             Showcase.Draw(hover, ko, "showcase" + suffix);
             hover.Close();
             var menu = Flyout.Menu(p, state, _ => { }, () => { }, () => { }, _ => { }, () => { },
-                history.UnavailableReason(state), history.Preview(p, state));
+                history.UnavailableReason(state), history.Preview(p, state), cycleProfile: () => { });
             Snapshot(menu, "menu" + suffix); menu.Close();
-            var osd = Flyout.RouteAlert(p, game, p.Profiles[0].Name + " · " + Lang.T("SetPercent", 35));
+            var osd = Flyout.RouteAlert(p, game, p.Profiles[0].Name + " · " + Lang.T("SetPercent", 35), inputs: true);
             Snapshot(osd, "alert" + suffix); osd.Close();
             main.ModeChoice.SelectedIndex = 1;
             main.LayoutChoice.SelectedIndex = 1;
             main.ColorChoice.SelectedIndex = 2;
             main.Width = 580;
-            main.Height = 852;
+            main.Height = 890;
             Snapshot(main, "compact" + suffix);
+            if (main.LayoutChoice.SelectedItem as string != (ko ? "간결" : "Compact"))
+                throw new InvalidOperationException("The compact layout label does not match the selected language.");
             main.Close();
         }
     }
