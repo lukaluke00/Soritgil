@@ -1,4 +1,4 @@
-﻿Soritgil v0.9.0  |  Windows 11 x64
+﻿Soritgil v0.9.1  |  Windows 11 x64
 Switch outputs and microphones with a shortcut or the tray menu. For
 example, send game audio to your headset's Game output, calls to Chat and
 your voice through a separate USB microphone.
@@ -18,7 +18,7 @@ Get started
 This version is unsigned. Windows may show a warning or block the app.
 Open PowerShell in the folder containing the ZIP and run
 
-  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.9.0-win-x64-*.zip
+  Get-FileHash -Algorithm SHA256 -Path .\Soritgil-0.9.1-win-x64-*.zip
 
 Compare the hash with the entry for the same filename in SHA256SUMS.txt
 from a trusted source. If they differ or you can't verify the source,
@@ -57,7 +57,8 @@ Preview the devices and playback volume you'll return to in settings or
 the tray menu. Choose "Restore previous audio settings" after changing
 outputs and microphones, or "Restore previous microphones" after changing
 only microphones. The same button restores outputs or playback volume
-when you change those alone.
+when you change those alone. Switching with a shortcut closes the open
+tray menu. Reopen it to check the new restore target.
 
 Soritgil remembers one change in memory, clears it on exit and writes no
 history log. If you adjust volume or mute after running a profile, restore
@@ -124,14 +125,20 @@ profile and device changes. In the Compact layout, hover over the button
 for details. Select it to cycle through available profiles in list order.
 When there is no next profile, the button is disabled and the app explains why.
 If the preview changes before you click, check the new preview and try again.
+This also applies when a different device has the same name. If Soritgil
+cannot read a volume needed to choose the next profile, cycling stops.
+Try again once the volume is available.
 
 The shortcut starts unassigned. In settings, select
 "No shortcut" next to "Next profile", enable "Assign a shortcut", choose a
-combination and save.
+combination and save. Deleting the last profile and saving releases the
+cycle shortcut in Windows. Saving a new profile registers the same key again.
 
 Playback volume
 
 Select a specific playback device to enable "Playback volume".
+Devices can round the requested level. Soritgil considers the level reached
+if it is within half a percentage point of the requested value.
 
 • "Keep current volume" leaves the device’s volume unchanged. This is the
   default for v0.5 profiles and all new profiles, including those created

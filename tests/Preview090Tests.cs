@@ -98,6 +98,36 @@ internal static partial class Checks
         var login = new LoginStart(@"C:\Test\Soritgil.exe", @"Software\SoritgilTest-" + Guid.NewGuid().ToString("N"));
         using var controller = new Controller(audio, store, login);
         controller.Start();
+        void CheckLinkedPreview(Preferences config, Snapshot before, Snapshot changed)
+        {
+            var cycle = new ProfileCycle();
+            var seen = cycle.Preview(config, before, null);
+            var now = cycle.Preview(config, changed, null);
+            Check(seen.Target != null && seen.Text == now.Text && seen != now,
+                "linked roles distinguish different devices with identical preview labels");
+            audio.State = changed;
+            controller.CycleProfile(config, seen);
+            Check(audio.InputWrites.Count == 0 && audio.OutputWrites.Count == 0 &&
+                ToastLabels(controller.Toast!).Contains(Lang.T("NextChanged")),
+                "a same-label device swap requires a refreshed preview before any writes");
+        }
+        var callsMic = new Output("calls-mic", "Chat mic");
+        var followMic = p with { Profiles = [new("Follow mic", null, null, LinkMicrophone: true)] };
+        var firstMic = live with { Inputs = [desk, callsMic], InputRoute = new(desk.Id, desk.Id, callsMic.Id) };
+        var secondMic = live with { Inputs = [headset, callsMic], InputRoute = new(headset.Id, headset.Id, callsMic.Id) };
+        CheckLinkedPreview(followMic, firstMic, secondMic);
+        var followOutput = p with { Profiles = [new("Follow playback", null, null, LinkPlayback: true)] };
+        var display = live with { Devices = [a with { Name = "HDMI (Display 1)" }, b with { Name = "HDMI (Display 2)" }, x] };
+        CheckLinkedPreview(followOutput, display, display with { Console = b.Id, Media = b.Id });
+        Check(levelCycle.Preview(followMic, firstMic, null) ==
+            levelCycle.Preview(followMic, firstMic with { Console = b.Id, Media = b.Id }, null),
+            "an unrelated playback change does not invalidate a microphone-only preview");
+        var playback = p with { Profiles = [current] };
+        Check(levelCycle.Preview(playback, live with { Console = b.Id }, null) !=
+            levelCycle.Preview(playback, live with { Media = b.Id }, null),
+            "a preview distinguishes a console change from a media change with the same label");
+
+        audio.State = live;
         controller.ShowMenu(new System.Drawing.Point(300, 360), prefs, live);
         var previous = NextButton(controller.Menu!);
         audio.State = live with { Devices = [a, x] };

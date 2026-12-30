@@ -33,7 +33,8 @@ internal sealed class DeviceManagerDialog : Editor
             foreach (var entry in missing)
             {
                 var type = T(entry.Input ? "ManagerInput" : "ManagerOutput");
-                var label = Named(entry.Source, missing.Where(d => d.Input == entry.Input).Select(d => d.Source).ToArray());
+                var label = entry.Input ? initial.InputChoice(opened, entry.Source) :
+                    NamedOutput(entry.Source, missing.Where(d => !d.Input).Select(d => d.Source));
                 SavedDevice.Items.Add(Item(entry.Source, $"{type} · {label}"));
             }
             SavedDevice.SelectedIndex = 0;
@@ -58,7 +59,11 @@ internal sealed class DeviceManagerDialog : Editor
         foreach (var mic in inputs)
         {
             bool connected = state.FindInput(mic.Id) != null;
-            var label = Distinguish(mic, connected ? state.Inputs : offline);
+            // The adjacent field already shows the alias. Include it in the
+            // label only when needed to distinguish duplicate devices or aliases.
+            bool unique = !inputs.Any(d => d.Id != mic.Id && d.Name.Equals(mic.Name, StringComparison.OrdinalIgnoreCase));
+            var label = unique && initial.InputName(opened, mic.Id, mic) == initial.Aliases.GetValueOrDefault(mic.Id)
+                ? mic.Name : initial.InputChoice(opened, mic);
             if (!state.InputReadFailed && !connected) label = $"({T("Offline")}) {label}";
             var row = new DockPanel { Margin = new(0, 7, 0, 0) };
             var box = new TextBox
@@ -96,18 +101,13 @@ internal sealed class DeviceManagerDialog : Editor
     private static ComboBoxItem Item(Output device, string name) =>
         new() { Content = name, Tag = device.Id, ToolTip = name };
 
-    private string Named(Output device, Output[] devices)
-    {
-        var label = Distinguish(device, devices);
-        return initial.Aliases.TryGetValue(device.Id, out var name) ? $"{name} · {label}" : label;
-    }
-
-    private static string Distinguish(Output device, Output[] devices)
+    private string NamedOutput(Output device, IEnumerable<Output> devices)
     {
         var same = devices.Where(d => d.Name.Equals(device.Name, StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
         int index = Array.FindIndex(same, d => d.Id == device.Id);
-        return same.Length < 2 ? device.Name : $"{device.Name} ({index + 1})";
+        var label = same.Length < 2 ? device.Name : $"{device.Name} ({index + 1})";
+        return initial.Aliases.TryGetValue(device.Id, out var name) ? $"{name} · {label}" : label;
     }
 
     private void SelectSource()
@@ -119,7 +119,8 @@ internal sealed class DeviceManagerDialog : Editor
             var source = missing[SavedDevice.SelectedIndex - 1];
             var devices = source.Input ? opened.Inputs : opened.Devices;
             NewDevice.Items.Add(new ComboBoxItem { Content = T("ManagerChoose") });
-            foreach (var device in devices) NewDevice.Items.Add(Item(device, Named(device, devices)));
+            foreach (var device in devices)
+                NewDevice.Items.Add(Item(device, source.Input ? initial.InputChoice(opened, device) : NamedOutput(device, devices)));
             NewDevice.SelectedIndex = 0;
             NewDevice.IsEnabled = devices.Length > 0;
         }

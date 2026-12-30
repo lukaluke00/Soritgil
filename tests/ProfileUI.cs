@@ -143,6 +143,7 @@ internal static partial class Checks
         WithEditor<ProfileDialog>(main, main.AddProfile, dialog =>
         {
             dialog.NameInput.Text = "First run";
+            dialog.PlaybackChoice.SelectedValue = b.Id;
             Click(dialog.Accept);
         });
         bool HasProfile() => controller.Menu!.Body.Children.OfType<Button>()
@@ -155,10 +156,18 @@ internal static partial class Checks
             SendMessage(controller.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)0x10400);
             Visual.Pump(120);
         }
+        controller.ShowHover(new System.Drawing.Point(320, 360));
+        var before = ToastLabels(controller.Hover!);
+        Check(!before.Contains("First run") && !before.Any(t => t.Contains(main.Draft.Cycle.ToString())),
+            "first-run hover omits unsaved profiles and unregistered shortcuts");
         OpenTray();
         Check(!HasProfile() && store.Load() == null, "first-run system tray hides unsaved profiles");
         controller.Menu!.Close();
         Click(main.Save);
+        controller.ShowHover(new System.Drawing.Point(320, 360));
+        var after = ToastLabels(controller.Hover!);
+        Check(after.Contains("First run") && after.Any(t => t.Contains(main.Draft.Cycle.ToString())),
+            "first save makes profiles and the registered shortcut visible on hover");
         OpenTray();
         Check(HasProfile() && sim.Calls.Count == 0, "first save adds the profile to the tray without changing playback");
     }

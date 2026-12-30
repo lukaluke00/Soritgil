@@ -9,6 +9,8 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         internal bool TracksOutputs => Before != After || Level != null;
     }
     private Entry? last;
+    // An open tray menu can outlive the undo entry it describes.
+    internal long Revision { get; private set; }
     private string emptyReason = "UndoEmpty";
     internal bool HasInputs => last?.BeforeInputs != null;
     internal bool VolumeOnly => last is { } entry && !HasInputs && entry.Before == entry.After;
@@ -19,6 +21,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
 
     private void Clear(string reason)
     {
+        if (last != null) Revision++;
         last = null;
         emptyReason = reason;
     }
@@ -33,8 +36,12 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         }
         // Windows cannot restore an unassigned role by calling SetDefaultEndpoint.
         if (before.Route != after.Route && (!before.Route.Complete || !after.Route.Complete)) Clear("UndoUnavailable");
-        else last = new(before.Route, after.Route, level,
-            inputs ? before.InputRoute : null, inputs ? after.InputRoute : null);
+        else
+        {
+            last = new(before.Route, after.Route, level,
+                inputs ? before.InputRoute : null, inputs ? after.InputRoute : null);
+            Revision++;
+        }
     }
 
     internal Snapshot ApplyProfile(IAudio audio, Snapshot before, AudioProfile profile)
@@ -66,7 +73,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
     }
 
     internal EndpointLevel? MatchingLevel(Preferences prefs, Snapshot state) =>
-        prefs.Profiles.Any(p => p.VolumeMode != VolumeMode.Keep && p.Matches(state)) ? TryLevel(state.Console) : null;
+        ProfileCycle.NeedsLevel(prefs, state) ? TryLevel(state.Console) : null;
 
     private EndpointLevel? TryLevel(string? id)
     {
@@ -129,7 +136,7 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         return string.Join("\n", parts);
     }
 
-    internal Snapshot Undo(IAudio audio)
+    internal Snapshot Undo(IAudio audio, long? expectedRevision = null)
     {
         KeptManualLevel = false;
         AppliedLevel = null;
@@ -138,6 +145,8 @@ internal sealed class RouteHistory(IEndpointVolume? volume = null)
         try { current = audio.Read(); }
         catch (Exception ex) { throw new InvalidOperationException(T("RefreshError"), ex); }
         if (UnavailableReason(current) is { } reason) throw new InvalidOperationException(reason);
+        if (expectedRevision != null && Revision != expectedRevision)
+            throw new InvalidOperationException(T("UndoPreviewChanged"));
         try
         {
             var entry = last!.Value;

@@ -60,6 +60,41 @@ internal static partial class Checks
         var numbered = new Preferences { ProfileCycleShortcut = new(p.Common, Key.D1) }.WithDevices([a]);
         Check(numbered.Slots.Single().Hotkey.Key == Key.D2, "automatic output shortcuts reserve the profile cycle key");
 
+        var single = p.WithDevices([a]) with { Profiles = [desk], ProfileCycleShortcut = key };
+        var dormant = single.WithoutProfile(0);
+        Check(dormant.ProfileCycleShortcut == key && !dormant.Bindings().ContainsKey(key) &&
+            dormant.WithProfile(-1, voice).Bindings()[key].CycleProfiles,
+            "deleting the last profile suspends its cycle key until another profile is added");
+        Error(() => (dormant with { ProfileCycleShortcut = key with { Key = Key.F12 } }).Bindings(),
+            "a suspended cycle shortcut must still be valid");
+        Error(() => dormant.ChangeShortcut(0, key).Bindings(), "a device shortcut cannot reuse a configured profile cycle key");
+        Error(() => dormant.WithProfile(-1, desk with { Hotkey = key }).Bindings(),
+            "adding the first profile cannot bind its direct shortcut to the cycle key");
+        var editor = new ProfileDialog(dormant with { ProfileCycleShortcut = new(p.Common, Key.F1) }, state, -1);
+        Check(Shortcut.Keys[editor.KeyList.SelectedIndex] == Key.F2,
+            "the first profile's suggested shortcut skips the suspended cycle key");
+        editor.Close();
+
+        var suspendedStore = new SettingsStore(Path.ChangeExtension(temp, "profile-cycle-suspended.json"));
+        using (var holder = new Hotkeys())
+        {
+            using (var live = new Hotkeys())
+            {
+                live.Install(single);
+                live.Install(dormant, () => suspendedStore.Save(dormant));
+                // A separate owner can acquire the released key while the saved outputs remain active.
+                holder.Install(new Preferences { Profiles = [voice with { Hotkey = key }] });
+            }
+            var loaded = suspendedStore.Load()!;
+            using var restart = new Hotkeys();
+            restart.RegisterAvailable(loaded);
+            Check(loaded.ProfileCycleShortcut == key && restart.Unavailable.Count == 0,
+                "a busy suspended key does not cause a startup conflict");
+            restart.Install(loaded);
+            Error(() => restart.Install(loaded.WithProfile(-1, desk)),
+                "the busy key is checked again when reactivating profile cycling");
+        }
+
         var sim = new Simulated(state);
         var store = new SettingsStore(Path.ChangeExtension(temp, "profile-cycle.json"));
         store.Save(prefs);

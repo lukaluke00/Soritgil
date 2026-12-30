@@ -47,8 +47,76 @@ internal static partial class Checks
         }
     }
 
+    private static void VolumeRecoveryConflicts()
+    {
+        var quiet = new AudioProfile("Quiet", a, x, null, VolumeMode.Limit, 30);
+        foreach (var manual in new[] { new EndpointLevel(.10f, false), new EndpointLevel(.30f, true) })
+        {
+            var sim = new Simulated(state);
+            var levels = new FakeLevels(.90f) { FailAfterWrite = true };
+            // After the partial write, a manual adjustment lands during the
+            // recovery check of the current playback defaults.
+            levels.BeforeWrite = () => sim.OnRead = () => levels.Current = manual;
+            Error(() => new RouteHistory(levels).ApplyProfile(sim, state, quiet),
+                "partial write during concurrent volume recovery");
+            Check(levels.Current == manual && levels.Writes.SequenceEqual([(a.Id, .30f)]),
+                "a new level or mute during route verification prevents a recovery increase");
+        }
+
+        foreach (bool pair in new[] { false, true })
+        {
+            var sim = new Simulated(state);
+            var levels = new FakeLevels(.20f);
+            var history = new RouteHistory(levels);
+            history.ApplyProfile(sim, state, new AudioProfile("Loud", b, x, null, VolumeMode.Set, 60));
+            var external = sim.State with { Console = c.Id, Media = pair ? c.Id : b.Id };
+            sim.Calls.Clear();
+            levels.Writes.Clear();
+            levels.BeforeWrite = () => sim.State = external;
+            Error(() => history.Undo(sim), "an external default changed during the undo volume reduction");
+            Check(sim.Calls.Count == 0 && sim.State.Route == external.Route &&
+                levels.Writes.SequenceEqual([(b.Id, .20f)]) && levels.Current.Scalar == .20f,
+                "undo preserves the external console and media selections without raising volume");
+        }
+
+        Output mic = new("mic", "Mic"), other = new("other", "Other mic");
+        var initial = state with { Inputs = [mic, other], InputRoute = new(mic.Id, mic.Id, mic.Id) };
+        var mixed = new DuplexAudio(initial);
+        var volume = new FakeLevels(.90f);
+        var changed = initial with { InputRoute = initial.InputRoute with { Calls = other.Id } };
+        volume.BeforeWrite = () => mixed.State = changed;
+        Error(() => new RouteHistory(volume).ApplyProfile(mixed, initial,
+            quiet with { Playback = b, Microphone = other }), "a mic changed while lowering the target volume");
+        Check(mixed.OutputWrites.Count == 0 && mixed.InputWrites.Count == 0 && mixed.State.Same(changed),
+            "a changed microphone stops the mixed profile before it writes any defaults");
+    }
+
+    private static void VolumeStepBoundaries()
+    {
+        foreach (var (percent, actual, display) in new[] { (30, .305f, 30.5), (30, .295f, 29.5), (0, .005f, .5) })
+        {
+            var sim = new Simulated(state);
+            var levels = new FakeLevels(.90f) { Quantize = _ => actual };
+            var quiet = new AudioProfile("Quiet", a, x, null, VolumeMode.Limit, percent);
+            var history = new RouteHistory(levels);
+            history.ApplyProfile(sim, state, quiet);
+            var cycle = new ProfileCycle();
+            cycle.Applied(quiet);
+            Check(VolumeChange.Percent(levels.Current.Scalar) == display &&
+                quiet.VolumeMatches(levels.Current) && (quiet with { VolumeMode = VolumeMode.Set }).VolumeMatches(levels.Current) &&
+                cycle.Next(p.WithProfile(-1, quiet), sim.State, levels.Current) == null,
+                "half-point hardware steps display their actual value and count as active after a verified write");
+        }
+        var target = new AudioProfile("Set", a, x, null, VolumeMode.Set, 30);
+        Check(!target.VolumeMatches(new EndpointLevel(.2949f, false)) &&
+            !(target with { VolumeMode = VolumeMode.Limit }).VolumeMatches(new EndpointLevel(.3051f, false)),
+            "values just outside the half-point tolerance stay distinct");
+    }
+
     public static void ProfileVolumeTests(string temp)
     {
+        VolumeRecoveryConflicts();
+        VolumeStepBoundaries();
         var keep = new AudioProfile("Gaming", b, c);
         var limit = keep with { VolumeMode = VolumeMode.Limit, VolumePercent = 35 };
         var exact = limit with { Name = "Movie", VolumeMode = VolumeMode.Set, VolumePercent = 60 };

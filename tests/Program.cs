@@ -63,6 +63,7 @@ class TestProgram
         Checks.Capture090Tests(path);
         Checks.DeviceManagerTests(path);
         Checks.Preview090Tests(path);
+        Checks.Stability091Tests(path);
         Console.WriteLine("All checks passed");
         app.Shutdown();
     }

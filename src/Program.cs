@@ -53,7 +53,7 @@ internal sealed class Controller : IDisposable
     internal TrayIcon Tray => tray;
     internal IntPtr HotkeyWindow => keys.Handle;
     private bool closing;
-    private Preferences Active => saved ?? Main?.Draft ?? new Preferences();
+    private Preferences Active => saved ?? new Preferences();
     internal Controller(IAudio audio, SettingsStore store, LoginStart login, IEndpointVolume? volume = null)
     {
         history = new RouteHistory(volume);
@@ -75,8 +75,8 @@ internal sealed class Controller : IDisposable
         {
             if (closing || Main?.InDialog == true) return;
             if (recovery != null) { Settings(); return; }
-            // The settings window has its own tray preview. Only saved profiles go live.
-            ShowMenu(point, saved ?? Active with { Profiles = [] }, Read());
+            // The draft is available only through the tray preview in settings.
+            ShowMenu(point, Active, Read());
         };
         tray.Hover += point => ShowHover(point, fromTray: true);
         tray.Leave += HideHover;
@@ -152,6 +152,7 @@ internal sealed class Controller : IDisposable
                 }
             }));
             if (saved?.Language != p.Language) lastRouteError = null;
+            HideHover();
             saved = p;
             main.Close();
             Alert(p, () => Flyout.Alert(T("Saved"), "\uE73E"), 1600);
@@ -194,20 +195,24 @@ internal sealed class Controller : IDisposable
             var choice = cycle.Preview(p, before, history.MatchingLevel(p, before));
             // A tray menu may have been open when a microphone was unplugged.
             if (expected != null && expected != choice) throw new InvalidOperationException(T("NextChanged"));
-            return choice.Target;
+            return choice.Target ?? throw new InvalidOperationException(choice.Detail);
         });
-    internal void Undo(Preferences p) => Route(p,
-        T(history.VolumeOnly ? "VolumeRestored" : history.HasInputs ? "AudioRestored" : "Restored"));
+    internal void Undo(Preferences p) => Undo(p, null);
+    private void Undo(Preferences p, long? revision) => Route(p,
+        T(history.VolumeOnly ? "VolumeRestored" : history.HasInputs ? "AudioRestored" : "Restored"),
+        undoRevision: revision);
 
     private void Route(Preferences p, string? title, Func<Snapshot, Snapshot>? change = null,
-        Func<Snapshot, AudioProfile?>? select = null)
+        Func<Snapshot, AudioProfile>? select = null, long? undoRevision = null)
     {
+        // A hotkey can execute while the tray is still displaying an older action.
+        Menu?.Close();
         Snapshot after;
         bool undo = change == null && select == null;
         bool inputs = undo && history.HasInputs;
         try
         {
-            if (undo) { after = history.Undo(audio); cycle.Reset(); }
+            if (undo) { after = history.Undo(audio, undoRevision); cycle.Reset(); }
             else
             {
                 Snapshot before;
@@ -216,7 +221,7 @@ internal sealed class Controller : IDisposable
                 history.Observe(before);
                 if (select != null)
                 {
-                    var profile = select(before) ?? throw new InvalidOperationException(T("NoNextProfile"));
+                    var profile = select(before);
                     after = history.ApplyProfile(audio, before, profile);
                     cycle.Applied(profile);
                     title = profile.Name;
@@ -278,8 +283,9 @@ internal sealed class Controller : IDisposable
         var level = history.MatchingLevel(p, state);
         var next = cycle.Preview(p, state, level);
         var reason = ReferenceEquals(state, Snapshot.Empty) ? T("RefreshError") : history.UnavailableReason(state);
+        var revision = history.Revision;
         var menu = Flyout.Menu(p, state, id => Switch(id, p), Settings, Exit, profile => ApplyProfile(profile, p),
-            () => Undo(p), reason, reason == null ? history.Preview(p, state) : null, history.VolumeOnly,
+            () => Undo(p, revision), reason, reason == null ? history.Preview(p, state) : null, history.VolumeOnly,
             level, draft, keys.Unavailable, () => CycleProfile(p, next), history.UndoLabel, next);
         Menu = menu; menu.Closed += (_, _) => Menu = null; menu.Place(anchor);
     }

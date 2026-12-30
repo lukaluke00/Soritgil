@@ -152,7 +152,7 @@ internal sealed class ProfileDialog : Editor
         var used = prefs.Bindings(allowEmpty: true);
         var shortcut = profile?.Hotkey ?? Shortcut.Keys.Where(k => k >= Key.F1 && k <= Key.F11)
             .Select(k => new Shortcut(prefs.Common, k))
-            .FirstOrDefault(k => !used.ContainsKey(k), new Shortcut(prefs.Common, Key.F1));
+            .FirstOrDefault(k => k != prefs.ProfileCycleShortcut && !used.ContainsKey(k), new Shortcut(prefs.Common, Key.F1));
         foreach (var mod in Shortcut.Modifiers)
         {
             var box = new CheckBox
@@ -318,8 +318,8 @@ internal sealed class ProfileDialog : Editor
         if (!input) callsPicker.Items.Add(new ComboBoxItem { Content = T("SameAsPlayback") });
         foreach (var device in devices)
         {
-            var label = input ? prefs.InputName(state, device.Id, device) : prefs.Aliases.GetValueOrDefault(device.Id) ?? device.Name;
-            if (prefs.Aliases.ContainsKey(device.Id)) label += $"  ·  {device.Name}";
+            var label = input ? prefs.InputChoice(state, device) :
+                prefs.Aliases.TryGetValue(device.Id, out var alias) ? $"{alias}  ·  {device.Name}" : device.Name;
             if (!input && devices.Count(d => d.Name == device.Name) > 1)
                 label = $"{device.Id[^Math.Min(9, device.Id.Length)..].TrimEnd('}')} · {label}";
             if (!(input && state.InputReadFailed) && !live.Any(d => d.Id == device.Id)) label = $"({T("Offline")}) {label}";

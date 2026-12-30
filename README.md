@@ -13,24 +13,24 @@ Switch Windows 11 outputs and microphones with a shortcut or from the tray. Save
 
 **Author** &nbsp; H.K. KIM · [@lukaluke00](https://github.com/lukaluke00)
 
-**[Download v0.9.0](https://github.com/lukaluke00/Soritgil/releases/tag/v0.9.0)** · Windows 11 x64 · C# · .NET 10 · WPF
+**[Download v0.9.1](https://github.com/lukaluke00/Soritgil/releases/tag/v0.9.1)** · Windows 11 x64 · C# · .NET 10 · WPF
 
 ## How switching works
 
 - [Output selection](core/Outputs.cs) runs independently of the WPF interface. Cycling skips disconnected favorites and keeps their place in the list.
 - [Windows audio routing](src/Audio.cs) reads console, multimedia and communications defaults for both playback and recording through Core Audio. Windows can change several roles together, so Soritgil checks the result and attempts to restore previous settings if a switch fails. The undocumented `IPolicyConfig` interface used to switch defaults may change with Windows updates.
 - [Input and output tests](tests/InputRoutingTests.cs) cover profile switching and restore. [Profile cycle tests](tests/ProfileCycleTests.cs) cover profiles that share devices, cycling order and shortcut conflicts.
-- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.9.0 passed 623 checks with simulated audio devices. All 18 generated UI previews matched the reference images. A separate [hardware check](#optional-hardware-checks) switched outputs and microphones together and verified that all six defaults were restored.
+- [Profile tests](tests/ProfileAudio.cs) simulate disconnected devices, failed switches and requests that Windows silently ignores. In local testing, v0.9.1 passed 664 checks with simulated audio devices, including [restore and profile cycling tests](tests/Stability091Tests.cs). All 18 Korean and English UI previews matched the reference images.
 
 ## Get started
 
-**Terms for the executable.** For v0.9.0 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
+**Terms for the executable.** For v0.9.1 copies that include the [Soritgil Personal Use License 1.0](LICENSE.txt), only personal, non-commercial use of the executable is free. Work, commercial or organizational use and redistribution require prior written permission from the copyright holder. Read `LICENSE.txt` and the applicable terms in the ZIP’s `licenses` folder before installing or using the app. Proceed only if you agree.
 
 **Source code.** You may view the code as a portfolio sample. For public repositories, the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) allow viewing and forking on GitHub. Beyond the rights granted by those terms and applicable law, using the source, modifying the program or distributing modified versions requires prior written permission under section 2. No additional open-source license is granted.
 
 **Running the packaged app**
 
-1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/Soritgil-0.9.0-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/Soritgil-0.9.0-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.0/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
+1. Download [Standalone](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.1/Soritgil-0.9.1-win-x64-standalone.zip) for the bundled runtime or [Lite](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.1/Soritgil-0.9.1-win-x64-lite.zip) if you have .NET 10 Desktop Runtime x64. Both executables are unsigned. Compare the ZIP’s SHA-256 with the corresponding entry in [SHA256SUMS.txt](https://github.com/lukaluke00/Soritgil/releases/download/v0.9.1/SHA256SUMS.txt), extract all files to a permanent folder and run `Soritgil.exe`.
 2. Select **Choose devices** and check up to nine outputs in your preferred order. To start without an output, select **Add profile**, enter a name, choose a microphone and select **Apply**.
 3. Select **Save to tray** to enable shortcuts and keep your current outputs and microphones. Clicking a device or profile name in settings switches immediately.
 
@@ -38,13 +38,13 @@ Switch Windows 11 outputs and microphones with a shortcut or from the tray. Save
 
 **Left- or right-click** the icon to pick an output or saved profile, open settings or exit. If the icon is hidden, open the taskbar overflow. Launching Soritgil again opens settings.
 
-**Tray menu** in settings previews your unsaved edits. Selecting a device or profile there applies its output, microphone and volume changes immediately. **Cancel** leaves those changes in effect.
+The system tray shows saved profiles and shortcuts. **Tray menu** in settings previews your unsaved edits. Selecting a device or profile there applies its output, microphone and volume changes immediately. **Cancel** leaves those changes in effect.
 
 ### Restore previous audio settings
 
 Preview the devices and playback volume you’ll return to in settings or the tray menu. The restore button reflects the last change. Choose **Restore previous audio settings** after changing both outputs and microphones, or **Restore previous microphones** after changing only microphones. The same button restores outputs or playback volume when you change those alone.
 
-Soritgil remembers one change in memory, clears it on exit and writes no history log. Running a profile that changes nothing keeps the previous undo available.
+Soritgil remembers one change in memory, clears it on exit and writes no history log. Running a profile that changes nothing keeps the previous undo available. Switching with a shortcut closes the open tray menu. Reopen it to check the new restore target.
 
 If you adjust volume or mute after applying a profile, restore preserves those changes. If Windows or another app changed a required default or a required device disconnected, Soritgil leaves the current settings in place.
 
@@ -79,11 +79,11 @@ If a required device disconnects, Soritgil skips the entire profile. Reconnect t
 
 Hover over the tray icon to preview the next profile, device changes and any volume setting. You can also check **Next profile** in settings. In the **Compact** layout, hover over the button for details.
 
-Select **Next profile** to cycle through available profiles in list order. Soritgil checks the devices again before switching. If the preview has changed, Soritgil asks you to check again before it switches any devices. When there is no next profile, the button is disabled and the app explains why.
+Select **Next profile** to cycle through available profiles in list order. Soritgil checks the devices again before switching. If the preview has changed, Soritgil asks you to check again before it switches any devices. This also applies when a different device has the same name. If there is no next profile or Soritgil cannot read the volume needed to choose one, the button is disabled and the app explains why.
 
 Soritgil starts from the last profile you applied if it still matches the current devices and volume. Otherwise it starts from the first matching profile. With no match, Soritgil runs the first available profile.
 
-The profile cycle shortcut starts unassigned. Select **No shortcut** next to **Next profile**, enable **Assign a shortcut**, choose a key combination and save. This shortcut is independent of output cycling.
+The profile cycle shortcut starts unassigned. Select **No shortcut** next to **Next profile**, enable **Assign a shortcut**, choose a key combination and save. This shortcut is independent of output cycling. Deleting the last profile and saving releases the shortcut in Windows. Saving a new profile registers the same key again.
 
 ### Playback volume
 
@@ -95,7 +95,7 @@ Select a specific playback device to enable a **Playback volume** setting. The p
 | **Set to this volume** | Sets the volume to 30%, whether it was higher or lower. |
 | **Lower only if above this level** | Lowers 60% to 30% and leaves 20% alone. You can still turn it up afterwards. |
 
-The last two options accept 0–100%. They change the playback device’s **master volume**, affecting all apps using that device. Mute and the volume of a separate communications device stay unchanged.
+The last two options accept 0–100%. Devices can round the requested level. Soritgil considers the level reached if it is within half a percentage point of the requested value. They change the playback device’s **master volume**, affecting all apps using that device. Mute and the volume of a separate communications device stay unchanged.
 
 New profiles, including those created with **Add from current outputs**, and profiles from v0.5 default to **Keep current volume**. Choosing a different playback device in the editor resets this setting to **Keep current volume**. Selecting or cycling through individual devices leaves volume unchanged.
 
@@ -211,7 +211,7 @@ dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --live-volume
 
 ### Package checks
 
-Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.9.0`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
+Run `.\build.ps1 -Test -Package` to create both ZIPs and `SHA256SUMS.txt` in `dist/packages/0.9.1`. The [packaging tool](tools/Package.cs) requires the matching Windows SDK redistributable Direct3D compiler, license and notices. Set `WindowsSdkDir` to the SDK root for a nondefault installation.
 
 After packaging, run `dotnet run --project .\tests\Soritgil.Tests.csproj -c Release -- --test-packages`. The [package test](tests/RuntimeIsolation.cs) isolates the .NET search path. Lite should detect the missing runtime and Standalone should start on its own. Standalone uses temporary settings and a temporary registry key to test first launch, saved settings, a shortcut conflict and a damaged file. The test compares the user’s settings and backup hashes and sign-in registration before and after the run.
 

@@ -66,6 +66,38 @@ internal static partial class Checks
             "first-run mic aliases can be edited before an input-only profile exists");
         first.Close();
 
+        var third = desk with { Id = "third" };
+        var three = live with { Inputs = [third, desk, other] };
+        var aliased = prefs.WithAlias(desk.Id, "Studio");
+        var manager = new DeviceManagerDialog(aliased, three);
+        manager.SavedDevice.SelectedValue = oldMic.Id;
+        var editor = new ProfileDialog(aliased, three, 1);
+        static string Choice(ComboBox picker, Output endpoint) => (string)picker.Items.OfType<ComboBoxItem>()
+            .Single(item => item.Tag is string id && id == endpoint.Id).Content;
+        Check(aliased.InputName(three, other.Id) == "USB mic (1)" &&
+            aliased.InputName(three, third.Id) == "USB mic (2)" &&
+            three.Inputs.All(d =>
+            {
+                var label = Choice(editor.MicrophoneChoice, d);
+                return label.Contains(aliased.InputName(three, d.Id)) &&
+                    label == Choice(manager.NewDevice, d) &&
+                    AutomationProperties.GetName(manager.AliasBoxes[d.Id]) == Lang.T("AliasFor", label);
+            }), "one alias among three identical mics keeps the same numbering in all pickers and alias fields");
+        manager.Close();
+        editor.Close();
+
+        var disconnected = p with { Profiles = [new("Offline", null, null, Microphone: other, CallsMicrophone: desk)] };
+        manager = new DeviceManagerDialog(disconnected, state);
+        editor = new ProfileDialog(disconnected, state, 0);
+        Check(new[] { desk, other }.All(d =>
+        {
+            var label = disconnected.InputName(state, d.Id, d);
+            return label == (d == desk ? "USB mic (1)" : "USB mic (2)") &&
+                Choice(manager.SavedDevice, d).Contains(label) && Choice(editor.MicrophoneChoice, d).Contains(label);
+        }), "two offline microphones with the same name retain distinct labels in both dialogs");
+        manager.Close();
+        editor.Close();
+
         var path = Path.ChangeExtension(temp, "device-manager.json");
         var store = new SettingsStore(path);
         store.Save(prefs);

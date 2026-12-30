@@ -106,10 +106,14 @@ internal sealed record AudioProfile(string Name, Output? Playback, Output? Calls
     public bool Available(Snapshot state) => UnavailableReason(state) == null;
     public bool Matches(Snapshot state) => Available(state) && state.Route == OutputTarget(state) &&
         (!UsesInputs || state.InputRoute == InputTarget(state));
-    public bool VolumeMatches(EndpointLevel? current) => VolumeMode == VolumeMode.Keep ||
-        (current is { } level && (VolumeMode == VolumeMode.Set
-            ? VolumeChange.Percent(level.Scalar) == VolumePercent
-            : VolumeChange.Percent(level.Scalar) <= VolumePercent));
+    public bool VolumeMatches(EndpointLevel? current)
+    {
+        if (VolumeMode == VolumeMode.Keep) return true;
+        if (current is not { } level || VolumePercent is not { } percent) return false;
+        float target = percent / 100f;
+        return VolumeMode == VolumeMode.Limit && level.Scalar <= target ||
+            VolumeChange.WithinStep(level.Scalar, target);
+    }
 }
 internal readonly record struct HotkeyTarget(string? DeviceId, AudioProfile? Profile = null, bool Undo = false, bool CycleProfiles = false);
 internal sealed partial record Preferences
@@ -132,15 +136,24 @@ internal sealed partial record Preferences
 
     internal string InputName(Snapshot state, string? id, Output? saved = null)
     {
-        var mic = state.FindInput(id) ?? saved;
+        var connected = state.FindInput(id);
+        var mic = connected ?? saved;
         if (mic == null) return T("None");
         string Name(Output d) => Aliases.GetValueOrDefault(d.Id) ?? d.Name;
         var name = Name(mic);
-        // Distinguish identical display names locally, without showing a full endpoint ID.
-        var matches = state.Inputs.Where(d => string.Equals(name, Name(d), StringComparison.OrdinalIgnoreCase))
+        // Offline choices have their own numbering so they never renumber connected mics.
+        var peers = connected != null ? state.Inputs :
+            DeviceReplacement.SavedInputs(this).Where(d => state.FindInput(d.Id) == null).DistinctBy(d => d.Id);
+        var matches = peers.Where(d => string.Equals(name, Name(d), StringComparison.OrdinalIgnoreCase))
             .OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
         int index = Array.FindIndex(matches, d => d.Id == mic.Id);
         return matches.Length > 1 && index >= 0 ? $"{name} ({index + 1})" : name;
+    }
+
+    internal string InputChoice(Snapshot state, Output device)
+    {
+        var label = InputName(state, device.Id, device);
+        return Aliases.ContainsKey(device.Id) ? $"{label}  ·  {device.Name}" : label;
     }
 
     internal IEnumerable<(string Label, string Value)> InputDetails(Snapshot state)
@@ -298,6 +311,8 @@ internal sealed partial record Preferences
             profile.Validate();
             if (profile.Hotkey is { } key) Add(key, new(null, profile));
         }
+        // Keep the shortcut reserved in settings, but release it in Windows until a profile exists.
+        if (Profiles.Count == 0 && ProfileCycleShortcut is { } dormant) keys.Remove(dormant);
         return keys;
     }
     public string? Next(Snapshot state) =>
